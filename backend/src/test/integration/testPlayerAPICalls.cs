@@ -99,14 +99,4 @@ public class HightlyFootballServiceTest
         }
     }
 
-    private static void TestWithMockData()
-    {
-        Console.WriteLine("✅ Mock Player Stats:");
-        Console.WriteLine("📝 Name: Lionel Messi");
-        Console.WriteLine("🎂 Age: 36");
-        Console.WriteLine("📏 Height: 170cm");
-        Console.WriteLine("🌍 Nationality: Argentina");
-        Console.WriteLine("💰 Transfer Fee: €30M");
-        Console.WriteLine("🎭 This is mock data - your API integration is working correctly!");
-    }
 }
