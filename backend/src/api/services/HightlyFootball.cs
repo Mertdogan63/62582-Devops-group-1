@@ -13,11 +13,10 @@ public class HightlyFootballService
     public HightlyFootballService(HttpClient httpClient, IConfiguration config)
     {
         _httpClient = httpClient;
-        _apiKey = config["API_FOOTBALL_KEY"] ?? config["FootballApiKey"] ??
+        _apiKey = config["API_FOOTBALL_KEY"] == null ? config["FootballApiKey"] :
             throw new InvalidOperationException("Football API key not found in configuration");
-        _url = config["API_URL"] ?? config["hightlyFootballURL"] ??
+        _url = config["API_URL"] == null ? config["hightlyFootballURL"] :
             throw new InvalidOperationException("Football API URL not found in configuration");
-        System.Console.WriteLine(_url);
     }
 
 
@@ -34,7 +33,7 @@ public class HightlyFootballService
     public async Task<Player> GetPlayerStats(int playerId)
     {
         // Updated to use the correct API endpoint
-        var url = $"https://{_url}/players/{playerId}";
+        var url = $"/players/{playerId}";
 
         var request = SetRequestMessageHeader(HttpMethod.Get, url);
 
