@@ -11,4 +11,3 @@ await HightlyFootballServiceTest.TestPlayerStats();
 
 Console.WriteLine("================================");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
-Console.ReadKey();
