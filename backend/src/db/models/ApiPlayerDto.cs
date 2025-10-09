@@ -97,4 +97,81 @@ namespace DevopsGroup1ProjectBackend.DTOs
         [JsonPropertyName("recordedDate")]
         public string RecordedDate { get; set; } = string.Empty;
     }
+
+    // DTOs for Player Statistics API Response
+    public class PlayerStatisticsResponse
+    {
+        [JsonPropertyName("id")]
+        public int Id { get; set; }
+        
+        [JsonPropertyName("name")]
+        public string Name { get; set; } = string.Empty;
+        
+        [JsonPropertyName("fullName")]
+        public string FullName { get; set; } = string.Empty;
+        
+        [JsonPropertyName("profile")]
+        public PlayerStatisticsProfile Profile { get; set; } = new();
+        
+        [JsonPropertyName("perCompetition")]
+        public List<CompetitionStatistics> PerCompetition { get; set; } = new List<CompetitionStatistics>();
+        
+        [JsonPropertyName("perClub")]
+        public List<ClubStatistics> PerClub { get; set; } = new List<ClubStatistics>();
+    }
+
+    public class PlayerStatisticsProfile
+    {
+        [JsonPropertyName("club")]
+        public PlayerClub Club { get; set; } = new();
+        
+        [JsonPropertyName("height")]
+        public string Height { get; set; } = string.Empty;
+        
+        [JsonPropertyName("birthDate")]
+        public string BirthDate { get; set; } = string.Empty;
+        
+        [JsonPropertyName("citizenship")]
+        public string Citizenship { get; set; } = string.Empty;
+        
+        [JsonPropertyName("position")]
+        public PlayerPosition Position { get; set; } = new();
+    }
+
+    public class CompetitionStatistics
+    {
+        [JsonPropertyName("club")]
+        public string Club { get; set; } = string.Empty;
+        
+        [JsonPropertyName("type")]
+        public string Type { get; set; } = string.Empty;
+        
+        [JsonPropertyName("goals")]
+        public int Goals { get; set; }
+        
+        [JsonPropertyName("league")]
+        public string League { get; set; } = string.Empty;
+        
+        [JsonPropertyName("season")]
+        public string Season { get; set; } = string.Empty;
+        
+        [JsonPropertyName("assists")]
+        public int Assists { get; set; }
+        
+        [JsonPropertyName("gamesPlayed")]
+        public int GamesPlayed { get; set; }
+        
+        [JsonPropertyName("yellowCards")]
+        public int YellowCards { get; set; }
+        
+        [JsonPropertyName("minutesPlayed")]
+        public int MinutesPlayed { get; set; }
+    }
+
+    public class ClubStatistics
+    {
+        [JsonPropertyName("club")]
+        public string Club { get; set; } = string.Empty;
+        
+    }
 }

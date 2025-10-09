@@ -41,21 +41,25 @@ public class HightlyFootballService
         return MapToPlayerModel(apiResponse[0]);
     }
 
-    public async Task<Player> getPlayerLeagueAndClub(int playerId){
+    public async Task<Player> getPlayerLeagueAndClub(int playerId)
+    {
         var url = $"https://football-highlights-api.p.rapidapi.com/players/{playerId}/statistics";
 
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add("X-RapidAPI-Key", _apiKey);
         request.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
         var response = await _httpClient.SendAsync(request);
+        
         if (!response.IsSuccessStatusCode)
-            throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
+            throw new Exception($"Error fetching player statistics data. Status: {response.StatusCode}");
+        
         var json = await response.Content.ReadAsStringAsync();
-        var apiResponse = JsonSerializer.Deserialize<PlayerApiResponse[]>(json);
+        var apiResponse = JsonSerializer.Deserialize<PlayerStatisticsResponse[]>(json);
 
         if (apiResponse == null || apiResponse.Length == 0)
-            throw new Exception("No player data found");
-        return MapToPlayerModel(apiResponse[0]);
+            throw new Exception("No player statistics data found");
+            
+        return MapToPlayerModelWithLeague(apiResponse[0]);
     }
 
     public async Task<Player> GetPlayerWithClubLogo(int playerId)
@@ -177,6 +181,53 @@ public class HightlyFootballService
             PhotoUrl = "", // Not available in this API
             Transfers = transfers,
             LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
+        };
+    }
+
+    private Player MapToPlayerModelWithLeague(PlayerStatisticsResponse? apiResponse)
+    {
+        if (apiResponse == null)
+        {
+            throw new InvalidOperationException("Invalid API response: Player statistics data is null");
+        }
+
+        // Calculate age from birth date
+        var age = 0;
+        if (!string.IsNullOrEmpty(apiResponse.Profile.BirthDate) && 
+            DateTime.TryParseExact(apiResponse.Profile.BirthDate, "dd.MM.yyyy", null, DateTimeStyles.None, out var birthDate))
+        {
+            age = DateTime.Now.Year - birthDate.Year;
+            if (DateTime.Now.DayOfYear < birthDate.DayOfYear)
+                age--;
+        }
+
+        // Get the most recent national league statistics to extract league information
+        var latestLeagueStats = apiResponse.PerCompetition
+            .Where(comp => comp.Type == "national league")
+            .OrderByDescending(comp => comp.Season)
+            .FirstOrDefault();
+        
+        var leagueInfo = new LeagueInfo();
+        if (latestLeagueStats != null)
+        {
+            leagueInfo.leagueName = latestLeagueStats.League;
+            leagueInfo.logo = "N/A"; // Logo not available in this endpoint structure
+        }
+
+        return new Player
+        {
+            Id = apiResponse.Id,
+            Name = apiResponse.Name,
+            Age = age,
+            Height = apiResponse.Profile.Height,
+            Nationality = apiResponse.Profile.Citizenship,
+            MarketValue = "N/A", // Not available in statistics endpoint
+            Position = apiResponse.Profile.Position.Main,
+            Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
+            League = leagueInfo, // This is the key addition - populating league information
+            PhotoUrl = "", // Not available in this API
+            Transfers = new List<Transfer>(), // Not available in statistics endpoint
+            LatestTransfer = null // Not available in statistics endpoint
         };
     }
 }
