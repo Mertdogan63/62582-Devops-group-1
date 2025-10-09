@@ -10,10 +10,10 @@ public class LeagueInfoController : ControllerBase
         _footballService = footballService;
     }
 
-    [HttpGet("{leagueName}")]
-    public async Task<IActionResult> GetLeagueInfo(string leagueName)
+    [HttpGet("{name}")]
+    public async Task<IActionResult> GetLeagueInfo(string name)
     {
-        var leagueInfo = await _footballService.GetLeagueInfo(leagueName);
+        var leagueInfo = await _footballService.GetLeagueInfo(name);
         return Ok(leagueInfo);
     }
 }

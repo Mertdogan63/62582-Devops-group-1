@@ -36,6 +36,26 @@ public class HightlyFootballServiceTest
             Console.WriteLine($"🌐 API Response Status: {response.StatusCode}");
             Console.WriteLine($" Response Content: {responseContent}");
             
+            // Test the statistics endpoint directly to see the raw response
+            Console.WriteLine("\n📊 Testing statistics endpoint directly:");
+            try
+            {
+                var statsUrl = "https://football-highlights-api.p.rapidapi.com/players/33481/statistics";
+                var statsRequest = new HttpRequestMessage(HttpMethod.Get, statsUrl);
+                statsRequest.Headers.Add("X-RapidAPI-Key", configuration["API_FOOTBALL_KEY"]);
+                statsRequest.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
+                
+                var statsResponse = await testClient.SendAsync(statsRequest);
+                var statsContent = await statsResponse.Content.ReadAsStringAsync();
+                
+                Console.WriteLine($"📊 Statistics API Response Status: {statsResponse.StatusCode}");
+                Console.WriteLine($"📊 Statistics Response Content: {statsContent}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"❌ Statistics endpoint test failed: {ex.Message}");
+            }
+            
             if (response.IsSuccessStatusCode)
             {
                 var player = await service.GetPlayerStats(33481);
@@ -50,6 +70,7 @@ public class HightlyFootballServiceTest
                 Console.WriteLine($"🏢 Club: {player.Club.clubName}");
                 Console.WriteLine($"🖼️ Club Logo: {player.Club.clubLogo}");
                 Console.WriteLine($"🏆 League: {player.League.leagueName}");
+                Console.WriteLine($"🖼️ League Logo: {player.League.logo}");
 
                 // Test enhanced method with club logo
                 Console.WriteLine("\n🎨 Testing enhanced player with club logo:");
@@ -62,6 +83,33 @@ public class HightlyFootballServiceTest
                 catch (Exception ex)
                 {
                     Console.WriteLine($"⚠️ Could not fetch enhanced club data: {ex.Message}");
+                }
+
+                // Test our new statistics endpoint that includes league information
+                Console.WriteLine("\n📊 Testing player league and club statistics:");
+                try
+                {
+                    var playerStats = await service.getPlayerLeagueAndClub(33481);
+                    Console.WriteLine($"📝 Player Name: {playerStats.Name}");
+                    Console.WriteLine($"🏢 Club: {playerStats.Club.clubName}");
+                    Console.WriteLine($"🏆 League Name: {playerStats.League.leagueName}");
+                    Console.WriteLine($"🖼️ League Logo: {playerStats.League.logo}");
+                    Console.WriteLine($"⚽ Position: {playerStats.Position}");
+                    Console.WriteLine($"🌍 Nationality: {playerStats.Nationality}");
+                    
+                    if (string.IsNullOrEmpty(playerStats.League.leagueName))
+                    {
+                        Console.WriteLine("⚠️ Warning: League name is empty - this might indicate an issue with the API response structure");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"✅ Successfully retrieved league information: {playerStats.League.leagueName}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"❌ Could not fetch player statistics with league data: {ex.Message}");
+                    Console.WriteLine("🔍 This might be because the statistics endpoint returns different data structure");
                 }
             }
             else
