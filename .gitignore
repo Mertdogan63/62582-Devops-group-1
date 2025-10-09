@@ -1,0 +1,14 @@
+.env
+appsettings.Development.json
+**/appsettings.*.json
+
+# Ignore built output and temporary files for the backend project
+/backend/bin/
+/backend/obj/
+
+# Ensure all files under backend/obj are ignored
+/backend/obj/**
+backend/obj/backend.csproj.nuget.dgspec.json
+backend/obj/backend.csproj.nuget.g.props
+backend/obj/project.assets.json
+backend/obj/project.nuget.cache
