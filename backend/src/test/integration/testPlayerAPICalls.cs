@@ -75,10 +75,7 @@ public class HightlyFootballServiceTest
                 Console.WriteLine($"❌ API call failed with status: {response.StatusCode}");
                 Console.WriteLine("💡 This means you need to subscribe to this API on RapidAPI");
                 Console.WriteLine("🔗 Go to https://rapidapi.com and search for 'API Football'");
-                
-                // Let's test with mock data instead
-                Console.WriteLine("\n🎭 Testing with mock data instead...");
-                TestWithMockData();
+            
             }
         }
         catch (Exception ex)
