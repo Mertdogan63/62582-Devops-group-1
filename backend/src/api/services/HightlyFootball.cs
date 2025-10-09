@@ -8,33 +8,45 @@ public class HightlyFootballService
 {
     private readonly HttpClient _httpClient;
     private readonly string _apiKey;
+    private readonly string _url;
 
     public HightlyFootballService(HttpClient httpClient, IConfiguration config)
     {
         _httpClient = httpClient;
-        _apiKey = config["API_FOOTBALL_KEY"] == null ? config["FootballApiKey"]
-                  throw new InvalidOperationException("Football API key not found in configuration");
+        _apiKey = config["API_FOOTBALL_KEY"] == null ? config["FootballApiKey"] :
+            throw new InvalidOperationException("Football API key not found in configuration");
+        _url = config["API_URL"] == null ? config["hightlyFootballURL"] :
+            throw new InvalidOperationException("Football API URL not found in configuration");
     }
+
+
+    private HttpRequestMessage SetRequestMessageHeader(HttpMethod httpType,  string url)
+    {
+        var request = new HttpRequestMessage(httpType, url);
+        request.Headers.Add("X-RapidAPI-Key", _apiKey);
+        request.Headers.Add("X-RapidAPI-Host", _url);
+
+        return request;
+    }
+
 
     public async Task<Player> GetPlayerStats(int playerId)
     {
         // Updated to use the correct API endpoint
-        var url = $"https://football-highlights-api.p.rapidapi.com/players/{playerId}";
-        
-        var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Add("X-RapidAPI-Key", _apiKey);
-        request.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
-        
+        var url = $"/players/{playerId}";
+
+        var request = SetRequestMessageHeader(HttpMethod.Get, url);
+
         var response = await _httpClient.SendAsync(request);
 
         if (!response.IsSuccessStatusCode)
             throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
 
         var json = await response.Content.ReadAsStringAsync();
-        
+
         // Parse the JSON array response
         var apiResponse = JsonSerializer.Deserialize<PlayerApiResponse[]>(json);
-        
+
         if (apiResponse == null || apiResponse.Length == 0)
             throw new Exception("No player data found");
 
@@ -43,11 +55,9 @@ public class HightlyFootballService
 
     public async Task<Player> getPlayerLeagueAndClub(int playerId)
     {
-        var url = $"https://football-highlights-api.p.rapidapi.com/players/{playerId}/statistics";
+        var url = $"https://{_url}/players/{playerId}/statistics";
 
-        var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Add("X-RapidAPI-Key", _apiKey);
-        request.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
+        var request = SetRequestMessageHeader(HttpMethod.Get, url);
         var response = await _httpClient.SendAsync(request);
         
         if (!response.IsSuccessStatusCode)
@@ -88,11 +98,9 @@ public class HightlyFootballService
     public async Task<LeagueInfo> GetLeagueInfo(string leagueName)
     {
         // Using football-highlights-api to get league info
-        var url = $"https://football-highlights-api.p.rapidapi.com/leagues/search?name={leagueName}";
+        var url = $"https://{_url}/leagues/search?name={leagueName}";
         
-        var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Add("X-RapidAPI-Key", _apiKey);
-        request.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
+        var request = SetRequestMessageHeader(HttpMethod.Get, url);
         
         var response = await _httpClient.SendAsync(request);
 
@@ -112,11 +120,9 @@ public class HightlyFootballService
     public async Task<ClubInfo> GetClubInfo(string clubName)
     {
         // Using football-highlights-api to get club info
-        var url = $"https://football-highlights-api.p.rapidapi.com/clubs/search?name={clubName}";
+        var url = $"https://{_url}/clubs/search?name={clubName}";
         
-        var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Add("X-RapidAPI-Key", _apiKey);
-        request.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
+        var request = SetRequestMessageHeader(HttpMethod.Get, url);
         
         var response = await _httpClient.SendAsync(request);
 
