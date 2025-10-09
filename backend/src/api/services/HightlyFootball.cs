@@ -12,7 +12,7 @@ public class HightlyFootballService
     public HightlyFootballService(HttpClient httpClient, IConfiguration config)
     {
         _httpClient = httpClient;
-        _apiKey = config["API_FOOTBALL_KEY"] == null ? config["FootballApiKey"] :  
+        _apiKey = config["API_FOOTBALL_KEY"] ?? config["FootballApiKey"] ?? 
                   throw new InvalidOperationException("Football API key not found in configuration");
     }
 
