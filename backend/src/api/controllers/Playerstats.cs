@@ -18,12 +18,20 @@ public class PlayerStatsController : ControllerBase
         try
         {
             var player = await _footballService.GetPlayerStats(id);
+            player.age = player.CalculateAge(player.birthDate);
             return Ok(player);
         }
         catch (Exception ex)
         {
             return BadRequest($"Error fetching player: {ex.Message}");
         }
+    }
+
+
+    public async Task<String> CalculateAge(String birthDate){
+        DateOnly birth = DateOnly.ParseExact(birthDate, "yyyy-MM-dd", null);
+        int age = DateTime.Now.Year - birth.Year;
+        return age.ToString();
     }
 
     [HttpGet("{id}/with-logo")]

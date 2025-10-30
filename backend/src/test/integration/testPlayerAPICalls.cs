@@ -57,7 +57,8 @@ public class HightlyFootballServiceTest
                 
                 Console.WriteLine("✅ Player Stats Retrieved:");
                 Console.WriteLine($"📝 Name: {player.Name}");
-                Console.WriteLine($"🎂 Age: {player.Age}");
+                Console.WriteLine($"🖼️ Player Image URL: {player.LogoUrl}");
+                Console.WriteLine($"🎂 Age: {player.birthDate}");
                 Console.WriteLine($"📏 Height: {player.Height}");
                 Console.WriteLine($"🌍 Nationality: {player.Nationality}");
                 Console.WriteLine($"💰 Market Value: {player.MarketValue}");
