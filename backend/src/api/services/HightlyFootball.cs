@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Globalization;
 using DevopsGroup1ProjectBackend.Models;
 using DevopsGroup1ProjectBackend.DTOs;
+using Sprache;
 
 public class HightlyFootballService
 {
@@ -148,13 +149,15 @@ public class HightlyFootballService
             throw new InvalidOperationException("Invalid API response: Player data is null");
         }
 
+        var stringOfBrithDate = apiResponse.Profile.BirthDate;
+
         // Calculate age from birth date
         var age = 0;
-        if (!string.IsNullOrEmpty(apiResponse.Profile.BirthDate) && 
-            DateTime.TryParseExact(apiResponse.Profile.BirthDate, "dd.MM.yyyy", null, DateTimeStyles.None, out var birthDate))
+        if (stringOfBrithDate != "")
         {
-            age = DateTime.Now.Year - birthDate.Year;
-            if (DateTime.Now.DayOfYear < birthDate.DayOfYear)
+            DateTime BirthDateDT = DateTime.Parse(stringOfBrithDate);
+            age = DateTime.Now.Year - BirthDateDT.Year;
+            if (DateTime.Now.DayOfYear < BirthDateDT.DayOfYear)
                 age--;
         }
 
