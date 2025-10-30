@@ -222,6 +222,21 @@ public class HightlyFootballService
         var leagueInfo = new LeagueInfo();
         if (latestLeagueStats != null)
         {
+            leagueInfo.leagueName = latestLeagueStats.League;
+            leagueInfo.logo = "N/A"; // Logo not available in this endpoint structure
+        }
+
+        return new Player
+        {
+            Id = apiResponse.Id,
+            Name = apiResponse.Name,
+            Age = age,
+            Height = apiResponse.Profile.Height,
+            Nationality = apiResponse.Profile.Citizenship,
+            MarketValue = "N/A", // Not available in statistics endpoint
+            Position = apiResponse.Profile.Position.Main,
+            Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
+            League = leagueInfo, // This is the key addition - populating league information
             Transfers = new List<Transfer>(), // Not available in statistics endpoint
             LatestTransfer = null // Not available in statistics endpoint
         };
