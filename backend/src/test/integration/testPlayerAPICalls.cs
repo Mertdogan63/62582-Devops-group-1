@@ -52,7 +52,7 @@ public class HightlyFootballServiceTest
 
             // Test with a simple HTTP request first to see the response
             var testClient = new HttpClient();
-            var playerID = 33481;
+            var playerID = 33439;
             var url = $"https://{_url}/players/{playerID}";
 
             var request = SetRequestMessageHeader(HttpMethod.Get, url);
@@ -77,11 +77,11 @@ public class HightlyFootballServiceTest
             
             if (response.IsSuccessStatusCode)
             {
-                var player = await service.GetPlayerStats(33481);
+                var player = await service.GetPlayerStats(playerID);
                 
                 Console.WriteLine("✅ Player Stats Retrieved:");
                 Console.WriteLine($"📝 Name: {player.Name}");
-                Console.WriteLine($"🖼️ Player Image URL: {player.LogoUrl}");
+                Console.WriteLine($"🖼️ Player Image URL: {player.LogoUrl}"); // ! This is not in the api but it is
                 Console.WriteLine($"🎂 Age: {player.Age}");
                 Console.WriteLine($"📏 Height: {player.Height}");
                 Console.WriteLine($"🌍 Nationality: {player.Nationality}");
@@ -92,7 +92,7 @@ public class HightlyFootballServiceTest
                 Console.WriteLine($"🏢 Club: {player.Club.clubName}");
                 Console.WriteLine($"🖼️ Club Logo: {player.Club.clubLogo}");
                 Console.WriteLine($"🏆 League: {player.League.leagueName}");
-                Console.WriteLine($"🖼️ League Logo: {player.League.logo}");
+                Console.WriteLine($"🖼️ League Logo: {player.League.leagueLogo}");
 
             }
             else

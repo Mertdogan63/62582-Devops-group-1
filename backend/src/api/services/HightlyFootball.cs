@@ -37,9 +37,7 @@ public class HightlyFootballService
     {
         // Use absolute API endpoint URL
         var url = $"https://{_url}/players/{playerId}";
-
         var request = SetRequestMessageHeader(HttpMethod.Get, url);
-
         var response = await _httpClient.SendAsync(request);
 
         if (!response.IsSuccessStatusCode)
@@ -116,7 +114,7 @@ public class HightlyFootballService
         return new LeagueInfo
         {
             leagueName = leagueName,
-            logo = "N/A" // Will need proper mapping when you get real API response
+            leagueLogo = "N/A" // TODO added this function
         };
     }
 
@@ -223,7 +221,7 @@ public class HightlyFootballService
         if (latestLeagueStats != null)
         {
             leagueInfo.leagueName = latestLeagueStats.League;
-            leagueInfo.logo = "N/A"; // Logo not available in this endpoint structure
+            leagueInfo.leagueLogo = "N/A"; // TODO add this logic
         }
 
         return new Player
