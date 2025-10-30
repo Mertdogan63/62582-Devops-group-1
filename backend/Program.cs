@@ -19,7 +19,8 @@ Console.WriteLine("================================");
 using var httpClient = new HttpClient();
 var test = new HightlyFootballServiceTest(httpClient, configuration);
 await test.TestPlayerStats();
+await test.TestLeague();
 
 Console.WriteLine("================================");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
-Console.ReadKey();
+

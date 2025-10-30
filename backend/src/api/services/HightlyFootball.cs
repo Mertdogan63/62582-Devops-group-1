@@ -54,10 +54,8 @@ public class HightlyFootballService
         return MapToPlayerModel(apiResponse[0]);
     }
 
-    public async Task<Player> getPlayerLeagueAndClub(int playerId)
+    public async Task<Player> getPlayerLeague(string url, int playerId)
     {
-        var url = $"https://{_url}/players/{playerId}/statistics";
-
         var request = SetRequestMessageHeader(HttpMethod.Get, url);
         var response = await _httpClient.SendAsync(request);
         
@@ -96,10 +94,10 @@ public class HightlyFootballService
         return player;
     }
 
-    public async Task<LeagueInfo> GetLeagueInfo(string leagueName)
+    public async Task<Leauge> GetLeagueInfo(string leagueName)
     {
         // Using football-highlights-api to get league info
-        var url = $"https://{_url}/leagues/search?name={leagueName}";
+        var url = $"https://{_url}/leagues?leagueName={leagueName}";
         
         var request = SetRequestMessageHeader(HttpMethod.Get, url);
         
@@ -109,13 +107,13 @@ public class HightlyFootballService
             throw new Exception($"Error fetching league data. Status: {response.StatusCode}");
 
         var json = await response.Content.ReadAsStringAsync();
-        
+
+        var apiResponse = JsonSerializer.Deserialize<Leauge>(json.FirstOrDefault());
+
+
+System.Console.WriteLine("test");
         // For now, return basic info - you'll need to map actual response structure
-        return new LeagueInfo
-        {
-            leagueName = leagueName,
-            leagueLogo = "N/A" // TODO added this function
-        };
+        return MapToLeagueModle(apiResponse);
     }
 
     public async Task<ClubInfo> GetClubInfo(string clubName)
@@ -216,7 +214,7 @@ public class HightlyFootballService
             .Where(comp => comp.Type == "national league")
             .OrderByDescending(comp => comp.Season)
             .FirstOrDefault();
-        
+
         var leagueInfo = new LeagueInfo();
         if (latestLeagueStats != null)
         {
@@ -237,6 +235,22 @@ public class HightlyFootballService
             League = leagueInfo, // This is the key addition - populating league information
             Transfers = new List<Transfer>(), // Not available in statistics endpoint
             LatestTransfer = null // Not available in statistics endpoint
+        };
+    }
+    
+    private Leauge MapToLeagueModle(Leauge? apiResponse)
+    {
+        if (apiResponse == null)
+        {
+            throw new InvalidOperationException("Invalid API response: Player statistics data is null");
+        }
+
+        return new Leauge
+        {
+            LeaugeName = apiResponse.LeaugeName,
+            Leauge_Logo = apiResponse.Leauge_Logo,
+            seasons.addrange(apiResponse.seasons),
+            country = apiResponse.country
         };
     }
 }
