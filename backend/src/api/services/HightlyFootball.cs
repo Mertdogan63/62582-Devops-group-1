@@ -108,10 +108,8 @@ public class HightlyFootballService
 
         var json = await response.Content.ReadAsStringAsync();
 
-        var apiResponse = JsonSerializer.Deserialize<Leauge>(json.FirstOrDefault());
+        var apiResponse = JsonSerializer.Deserialize<Leauge>(json);
 
-
-System.Console.WriteLine("test");
         // For now, return basic info - you'll need to map actual response structure
         return MapToLeagueModle(apiResponse);
     }
@@ -249,7 +247,7 @@ System.Console.WriteLine("test");
         {
             LeaugeName = apiResponse.LeaugeName,
             Leauge_Logo = apiResponse.Leauge_Logo,
-            seasons.addrange(apiResponse.seasons),
+            seasons = apiResponse.seasons,
             country = apiResponse.country
         };
     }
