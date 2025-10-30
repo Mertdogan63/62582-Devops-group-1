@@ -52,7 +52,7 @@ public class HightlyFootballServiceTest
 
             // Test with a simple HTTP request first to see the response
             var testClient = new HttpClient();
-            var playerID = 33439;
+            var playerID = 33481;
             var url = $"https://{_url}/players/{playerID}";
 
             var request = SetRequestMessageHeader(HttpMethod.Get, url);
