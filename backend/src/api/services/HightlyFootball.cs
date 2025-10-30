@@ -142,6 +142,21 @@ public class HightlyFootballService
         };
     }
 
+    private int CaculateAge(string request)
+    {
+        int age = 0;
+        DateTime BirthDateDT = DateTime.Parse(request);
+        age = DateTime.Now.Year - BirthDateDT.Year;
+        if (DateTime.Now.DayOfYear < BirthDateDT.DayOfYear)
+        {
+            age--;
+        }
+
+        return age;
+    }
+
+
+
     private Player MapToPlayerModel(PlayerApiResponse? apiResponse)
     {
         if (apiResponse == null)
@@ -152,18 +167,12 @@ public class HightlyFootballService
         var stringOfBrithDate = apiResponse.Profile.BirthDate;
 
         // Calculate age from birth date
-        var age = 0;
-        if (stringOfBrithDate != "")
-        {
-            DateTime BirthDateDT = DateTime.Parse(stringOfBrithDate);
-            age = DateTime.Now.Year - BirthDateDT.Year;
-            if (DateTime.Now.DayOfYear < BirthDateDT.DayOfYear)
-                age--;
-        }
+        var age = CaculateAge(stringOfBrithDate);
+        
 
         // Get current market value (most recent entry)
         var currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
-        var marketValueString = currentMarketValue != null 
+        var marketValueString = currentMarketValue != null
             ? $"{currentMarketValue.Currency}{currentMarketValue.Value / 1000000.0:F1}M"
             : "N/A";
 
@@ -203,14 +212,7 @@ public class HightlyFootballService
         }
 
         // Calculate age from birth date
-        var age = 0;
-        if (!string.IsNullOrEmpty(apiResponse.Profile.BirthDate) && 
-            DateTime.TryParseExact(apiResponse.Profile.BirthDate, "dd.MM.yyyy", null, DateTimeStyles.None, out var birthDate))
-        {
-            age = DateTime.Now.Year - birthDate.Year;
-            if (DateTime.Now.DayOfYear < birthDate.DayOfYear)
-                age--;
-        }
+        var age = CaculateAge(apiResponse.Profile.BirthDate);
 
         // Get the most recent national league statistics to extract league information
         var latestLeagueStats = apiResponse.PerCompetition
