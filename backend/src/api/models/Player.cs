@@ -16,7 +16,7 @@ namespace DevopsGroup1ProjectBackend.Models
         public string Position { get; set; } = string.Empty;
         public ClubInfo Club { get; set; } = new();
         public LeagueInfo League { get; set; } = new();
-        public string PhotoUrl { get; set; } = string.Empty;
+        
         
         // Transfer Information
         public List<Transfer> Transfers { get; set; } = new List<Transfer>();

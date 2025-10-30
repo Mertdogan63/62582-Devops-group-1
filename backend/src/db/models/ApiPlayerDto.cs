@@ -39,9 +39,10 @@ namespace DevopsGroup1ProjectBackend.DTOs
         
         [JsonPropertyName("citizenship")]
         public string Citizenship { get; set; } = string.Empty;
-        
+
         [JsonPropertyName("position")]
         public PlayerPosition Position { get; set; } = new();
+
     }
 
     public class PlayerClub
