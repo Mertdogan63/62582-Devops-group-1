@@ -1,12 +1,40 @@
 using Microsoft.Extensions.Configuration;
-using DotNetEnv;
+using Microsoft.Extensions.Configuration;
+using System.Text.Json;
+using System.Globalization;
+using DevopsGroup1ProjectBackend.Models;
+using DevopsGroup1ProjectBackend.DTOs;
+using Sprache;
 
 public class HightlyFootballServiceTest
 {
-    public static async Task TestPlayerStats()
+    private readonly HttpClient _httpClient;
+    private readonly string _apiKey;
+    private readonly string _url;
+
+    public HightlyFootballServiceTest(HttpClient httpClient, IConfiguration config)
     {
-        // Load environment variables
-        Env.Load();
+        _httpClient = httpClient;
+        // Prefer environment-specific keys, fall back to alternate names, and throw if none found
+        _apiKey = config["API_FOOTBALL_KEY"] ?? config["FootballApiKey"]
+            ?? throw new InvalidOperationException("Football API key not found in configuration");
+
+        _url = config["API_URL"] ?? config["hightlyFootballURL"]
+            ?? throw new InvalidOperationException("Football API URL not found in configuration");
+    }
+
+
+    private HttpRequestMessage SetRequestMessageHeader(HttpMethod httpType, string url)
+    {
+        var request = new HttpRequestMessage(httpType, url);
+        request.Headers.Add("X-RapidAPI-Key", _apiKey);
+        request.Headers.Add("X-RapidAPI-Host", _url);
+
+        return request;
+    }
+    
+    public async Task TestPlayerStats()
+    {
         
         // Setup configuration
         var configuration = new ConfigurationBuilder()
@@ -21,15 +49,13 @@ public class HightlyFootballServiceTest
         {
             Console.WriteLine("🔍 Testing API connection with player id: 33481");
             Console.WriteLine("📡 Making API call...");
-            
+
             // Test with a simple HTTP request first to see the response
             var testClient = new HttpClient();
-            var url = "https://football-highlights-api.p.rapidapi.com/players/33481";
-            
-            var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Add("X-RapidAPI-Key", configuration["API_FOOTBALL_KEY"]);
-            request.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
-            
+            var playerID = 33481;
+            var url = $"https://{_url}/players/{playerID}";
+
+            var request = SetRequestMessageHeader(HttpMethod.Get, url);
             var response = await testClient.SendAsync(request);
             var responseContent = await response.Content.ReadAsStringAsync();
             
@@ -38,9 +64,7 @@ public class HightlyFootballServiceTest
             try
             {
                 var statsUrl = "https://football-highlights-api.p.rapidapi.com/players/33481/statistics";
-                var statsRequest = new HttpRequestMessage(HttpMethod.Get, statsUrl);
-                statsRequest.Headers.Add("X-RapidAPI-Key", configuration["API_FOOTBALL_KEY"]);
-                statsRequest.Headers.Add("X-RapidAPI-Host", "football-highlights-api.p.rapidapi.com");
+                var statsRequest = SetRequestMessageHeader(HttpMethod.Get, statsUrl);
                 
                 var statsResponse = await testClient.SendAsync(statsRequest);
                 var statsContent = await statsResponse.Content.ReadAsStringAsync();
