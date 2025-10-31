@@ -22,9 +22,10 @@ builder.Services.AddCors(options =>
 {
 	options.AddPolicy("AllowAll", builder =>
 	{
-		builder.AllowAnyOrigin()
-			   .AllowAnyMethod()
-			   .AllowAnyHeader();
+		builder
+			.AllowAnyOrigin()
+		   	.AllowAnyMethod()
+		   	.AllowAnyHeader();
 	});
 });
 
@@ -40,15 +41,34 @@ await test.TestPlayerStats();
 
 builder.WebHost.ConfigureKestrel(options =>
 {
-	options.ListenAnyIP(5000, listenOptions =>
-	{
-		listenOptions.UseHttps();
-	});
+    options.ListenAnyIP(5000, listenOptions =>
+    {
+        var certificatePath = configuration["Kestrel:Certificates:Default:Path"];
+        var certificatePassword = configuration["Kestrel:Certificates:Default:Password"];
+
+        if (string.IsNullOrEmpty(certificatePath) || string.IsNullOrEmpty(certificatePassword))
+        {
+            throw new ArgumentNullException("Certificate path or password is not configured.");
+        }
+
+        listenOptions.UseHttps(certificatePath, certificatePassword);
+    });
 });
 var app = builder.Build();
-app.Run();
+
+if(app.Environment.IsDevelopment())
+{
+	app.UseSwagger();
+	app.UseSwaggerUI();
+}
+app.UseCors("AllowAll");
+app.UseAuthorization();
+app.MapControllers();
 
 Console.WriteLine("================================");
 Console.WriteLine("Backend server is running on https://localhost:5000");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
+app.Run();
 Console.ReadKey();
+
+
