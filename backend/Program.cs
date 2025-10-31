@@ -12,6 +12,24 @@ var configuration = new ConfigurationBuilder()
 	.AddEnvironmentVariables()
 	.Build();
 
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+// Add CORS for frontend connection
+builder.Services.AddCors(options =>
+{
+	options.AddPolicy("AllowAll", builder =>
+	{
+		builder.AllowAnyOrigin()
+			   .AllowAnyMethod()
+			   .AllowAnyHeader();
+	});
+});
+
+builder.Services.AddScoped<HightlyFootballService>();
+
 Console.WriteLine("🚀 Starting Football API Test...");
 Console.WriteLine("================================");
 
@@ -20,6 +38,17 @@ using var httpClient = new HttpClient();
 var test = new HightlyFootballServiceTest(httpClient, configuration);
 await test.TestPlayerStats();
 
+builder.WebHost.ConfigureKestrel(options =>
+{
+	options.ListenAnyIP(5000, listenOptions =>
+	{
+		listenOptions.UseHttps();
+	});
+});
+var app = builder.Build();
+app.Run();
+
 Console.WriteLine("================================");
+Console.WriteLine("Backend server is running on https://localhost:5000");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
 Console.ReadKey();
