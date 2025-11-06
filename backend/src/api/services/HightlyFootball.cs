@@ -133,6 +133,67 @@ public class HightlyFootballService
         return player;
     }
 
+    public async Task<Player> GetPlayerStatistics(int playerId)
+    {
+        // Get the player data with club logo
+        var player = await GetPlayerWithClubLogo(playerId);
+        
+        // Fetch player statistics to get league information
+        var url = $"https://{_url}/players/{playerId}/statistics";
+        var request = SetRequestMessageHeader(HttpMethod.Get, url);
+        var response = await _httpClient.SendAsync(request);
+
+        Console.WriteLine($"[DEBUG] Statistics API response status: {response.StatusCode}");
+
+        if (response.IsSuccessStatusCode)
+        {
+            var json = await response.Content.ReadAsStringAsync();
+            Console.WriteLine($"[DEBUG] Statistics API response: {json.Substring(0, Math.Min(200, json.Length))}...");
+            
+            try
+            {
+                var statsResponse = JsonSerializer.Deserialize<PlayerStatisticsResponse[]>(json);
+                
+                if (statsResponse != null && statsResponse.Length > 0 && statsResponse[0].PerCompetition.Count > 0)
+                {
+                    // Get the league name from the most recent competition
+                    var leagueName = statsResponse[0].PerCompetition[0].League;
+                    Console.WriteLine($"[DEBUG] League name from stats: {leagueName}");
+                    
+                    if (!string.IsNullOrEmpty(leagueName))
+                    {
+                        try
+                        {
+                            // Get full league info including ID and logo
+                            var leagueInfo = await GetLeagueInfo(leagueName);
+                            Console.WriteLine($"[DEBUG] League info retrieved: ID={leagueInfo.id}, Name={leagueInfo.name}, Logo={leagueInfo.logo}");
+                            player.League = MapToLeagueModle(leagueInfo);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Warning: Could not fetch league info for {leagueName}: {ex.Message}");
+                            player.League.leagueName = leagueName;
+                        }
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("[DEBUG] No competition data found in statistics response");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Could not parse player statistics: {ex.Message}");
+            }
+        }
+        else
+        {
+            Console.WriteLine($"[DEBUG] Failed to fetch statistics for player {playerId}");
+        }
+
+        return player;
+    }
+
     public async Task<Leauge> GetLeagueInfo(string leagueName)
     {
         // Using football-highlights-api to get league info
@@ -177,13 +238,12 @@ public class HightlyFootballService
 
         // Attempt to deserialize the selected element
         apiResponse = JsonSerializer.Deserialize<Leauge>(source.GetRawText(), options);
-        
 
         if (apiResponse == null)
             throw new Exception("Unable to parse league information from API response.");
 
-        // Map and return model
-        return MapToLeagueModle(apiResponse);
+        // Return the DTO directly
+        return apiResponse;
     }
 
     // Fetch club info (id, name, logo) by performing a name search against the teams endpoint
@@ -445,20 +505,29 @@ public class HightlyFootballService
             LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
         };
     }
-    
-    private Leauge MapToLeagueModle(Leauge? apiResponse)
-    {
-        if (apiResponse == null)
-        {
-            throw new InvalidOperationException("Invalid API response: Player statistics data is null");
-        }
 
-        return new Leauge
+    // Get league ID by league name
+    public async Task<string> GetLeagueIDByLeagueName(string leagueName)
+    {
+        try
         {
-            name = apiResponse.name,
-            logo = apiResponse.logo,
-            seasons = apiResponse.seasons,
-            country = apiResponse.country
+            var league = await GetLeagueInfo(leagueName);
+            return league.id.ToString();
+        }
+        catch (Exception ex)
+        {
+            throw new Exception($"Could not find league ID for {leagueName}: {ex.Message}");
+        }
+    }
+
+    // Map Leauge DTO to LeagueInfo model
+    private League MapToLeagueModle(Leauge apiResponse)
+    {
+        return new League
+        {
+            leagueID = apiResponse.id.ToString(),
+            leagueName = apiResponse.name,
+            leagueLogo = apiResponse.logo
         };
     }
 }

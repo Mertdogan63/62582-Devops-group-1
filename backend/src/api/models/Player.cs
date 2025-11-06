@@ -15,7 +15,7 @@ namespace DevopsGroup1ProjectBackend.Models
         public string MarketValue { get; set; } = string.Empty;
         public string Position { get; set; } = string.Empty;
         public ClubInfo Club { get; set; } = new();
-        public LeagueInfo League { get; set; } = new();
+        public League League { get; set; } = new();
         
         
         // Transfer Information

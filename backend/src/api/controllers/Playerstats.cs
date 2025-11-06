@@ -39,16 +39,16 @@ public class PlayerStatsController : ControllerBase
         }
     }
     [HttpGet("{id}/statistics")]
-    public async Task<IActionResult> GetLeague(string name)
+    public async Task<IActionResult> GetPlayerStatistics(int id)
     {
         try
         {
-            var player = await _footballService.GetLeagueInfo(name);
+            var player = await _footballService.GetPlayerStatistics(id);
             return Ok(player);
         }
         catch (Exception ex)
         {
-            return BadRequest($"Error fetching player: {ex.Message}");
+            return BadRequest($"Error fetching player statistics: {ex.Message}");
         }
     }
 }
