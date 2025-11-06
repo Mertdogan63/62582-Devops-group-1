@@ -16,16 +16,6 @@ public class HightlyFootballServiceTest
             ?? throw new InvalidOperationException("Football API URL not found in configuration");
     }
 
-
-    private HttpRequestMessage SetRequestMessageHeader(HttpMethod httpType, string url)
-    {
-        var request = new HttpRequestMessage(httpType, url);
-        request.Headers.Add("X-RapidAPI-Key", _apiKey);
-        request.Headers.Add("X-RapidAPI-Host", _url);
-
-        return request;
-    }
-
     public async Task TestPlayerStats()
     {
 
