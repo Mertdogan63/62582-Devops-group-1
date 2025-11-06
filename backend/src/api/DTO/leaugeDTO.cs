@@ -6,7 +6,7 @@ public class leaugeDTO
     {
         return new League
         {
-            leagueID = apiResponse.id.ToString(),
+            leagueID = apiResponse.id,
             leagueName = apiResponse.name,
             leagueLogo = apiResponse.logo
         };
