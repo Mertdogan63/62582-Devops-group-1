@@ -9,20 +9,17 @@ public class playerDTO
             throw new InvalidOperationException("Invalid API response: Player data is null");
         }
 
-        var stringOfBrithDate = apiResponse.Profile.BirthDate;
-
         // Calculate age from birth date
-        var age = CaculateAge(stringOfBrithDate);
-
+        int age = CaculateAge(apiResponse.Profile.BirthDate);
 
         // Get current market value (most recent entry)
-        var currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
-        var marketValueString = currentMarketValue != null
+        MarketValueDto currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
+        string marketValueString = currentMarketValue != null
             ? $"{currentMarketValue.Currency}{currentMarketValue.Value / 1000000.0:F1}M"
             : "N/A";
 
         // Map transfers
-        var transfers = apiResponse.Transfers.Select(t => new Transfer
+        List<Transfer> transfers = apiResponse.Transfers.Select(t => new Transfer
         {
             To = t.To,
             Fee = t.Fee ?? "Free",
@@ -52,7 +49,9 @@ public class playerDTO
     {
         int age = 0;
         DateTime BirthDateDT = DateTime.Parse(request);
+
         age = DateTime.Now.Year - BirthDateDT.Year;
+
         if (DateTime.Now.DayOfYear < BirthDateDT.DayOfYear)
         {
             age--;
