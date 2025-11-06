@@ -2,7 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api")]
 public class ClubInfoController : ControllerBase
 {
     private readonly HightlyFootballService _footballService;

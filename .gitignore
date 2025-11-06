@@ -1,4 +1,5 @@
 .env
+.HttpsKey.pfx
 appsettings.Development.json
 **/appsettings.*.json
 

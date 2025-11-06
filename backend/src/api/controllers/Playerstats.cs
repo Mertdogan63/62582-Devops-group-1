@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api")]
 public class PlayerStatsController : ControllerBase
 {
     private readonly HightlyFootballService _footballService;
