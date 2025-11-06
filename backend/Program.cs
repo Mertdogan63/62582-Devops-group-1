@@ -29,7 +29,8 @@ builder.Services.AddCors(options =>
 	});
 });
 
-builder.Services.AddScoped<HightlyFootballService>();
+// Add HttpClient to dependency injection
+builder.Services.AddHttpClient<HightlyFootballService>();
 
 Console.WriteLine("🚀 Starting Football API Test...");
 Console.WriteLine("================================");
@@ -43,12 +44,15 @@ builder.WebHost.ConfigureKestrel(options =>
 {
     options.ListenAnyIP(5000, listenOptions =>
     {
-        var certificatePath = configuration["Kestrel:Certificates:Default:Path"];
-        var certificatePassword = configuration["Kestrel:Certificates:Default:Password"];
+        // Try to get certificate configuration from environment variables first, then fall back to appsettings
+        var certificatePath = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PATH")
+                              ?? configuration["Kestrel:Certificates:Default:Path"];
+        var certificatePassword = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PASSWORD")
+                                  ?? configuration["Kestrel:Certificates:Default:Password"];
 
         if (string.IsNullOrEmpty(certificatePath) || string.IsNullOrEmpty(certificatePassword))
         {
-            throw new ArgumentNullException("Certificate path or password is not configured.");
+            throw new ArgumentNullException("Certificate path or password is not configured. Set KESTREL_CERTIFICATE_PATH and KESTREL_CERTIFICATE_PASSWORD environment variables.");
         }
 
         listenOptions.UseHttps(certificatePath, certificatePassword);
@@ -61,6 +65,17 @@ if(app.Environment.IsDevelopment())
 	app.UseSwagger();
 	app.UseSwaggerUI();
 }
+
+// Security headers for HTTPS
+if (!app.Environment.IsDevelopment())
+{
+	// HSTS (HTTP Strict Transport Security) - tells browsers to only use HTTPS
+	app.UseHsts();
+}
+
+// Redirect HTTP to HTTPS (if HTTP endpoint is configured)
+// app.UseHttpsRedirection(); // Uncomment if you add an HTTP listener
+
 app.UseCors("AllowAll");
 app.UseAuthorization();
 app.MapControllers();

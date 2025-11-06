@@ -1,7 +1,20 @@
+# Environment variables and secrets
 .env
-.HttpsKey.pfx
+.env.local
+.env.*.local
+
+# SSL/TLS Certificates (never commit these!)
+*.pfx
+*.p12
+*.key
+*.pem
+*.crt
+HttpsKey*.pfx
+
+# Appsettings with sensitive data
 appsettings.Development.json
 **/appsettings.*.json
+!appsettings.Production.json
 
 # Ignore built output and temporary files for the backend project
 /backend/bin/
@@ -13,3 +26,5 @@ backend/obj/backend.csproj.nuget.dgspec.json
 backend/obj/backend.csproj.nuget.g.props
 backend/obj/project.assets.json
 backend/obj/project.nuget.cache
+
+backend/HTTPS-SETUP.md
