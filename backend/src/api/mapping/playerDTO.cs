@@ -47,7 +47,7 @@ public class playerDTO
 
     public int CaculateAge(string request)
     {
-        int age = 0;
+        int age;
         DateTime BirthDateDT = DateTime.Parse(request);
 
         age = DateTime.Now.Year - BirthDateDT.Year;
