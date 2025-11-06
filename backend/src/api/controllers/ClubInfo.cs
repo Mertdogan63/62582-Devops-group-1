@@ -15,7 +15,7 @@ public class ClubInfoController : ControllerBase
     public async Task<IActionResult> GetClubInfo(string clubName)
     {
         // First get the club ID by name, then fetch full club info (including logo) by ID
-        var clubIdOrContent = await _footballService.GetClubIDByClubName(clubName);
+        string? clubIdOrContent = await _footballService.GetClubIDByClubName(clubName);
 
         // The service returns either a parsed id or the raw content as a fallback.
         // If the returned value looks like an ID (simple digit string or GUID), use it; otherwise try to parse it as JSON to extract id.
@@ -26,23 +26,23 @@ public class ClubInfoController : ControllerBase
         {
             try
             {
-                using var doc = JsonDocument.Parse(clubIdOrContent);
-                var root = doc.RootElement;
+                using JsonDocument doc = JsonDocument.Parse(clubIdOrContent);
+                JsonElement  root = doc.RootElement;
                 // try several shapes
                 if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
                 {
-                    var first = root[0];
-                    if (first.TryGetProperty("id", out var idProp)) clubId = idProp.ToString();
-                    else if (first.TryGetProperty("team", out var team) && team.TryGetProperty("id", out var teamId)) clubId = teamId.ToString();
+                    JsonElement first = root[0];
+                    if (first.TryGetProperty("id", out JsonElement  idProp)) clubId = idProp.ToString();
+                    else if (first.TryGetProperty("team", out JsonElement  team) && team.TryGetProperty("id", out JsonElement  teamId)) clubId = teamId.ToString();
                 }
                 else if (root.ValueKind == JsonValueKind.Object)
                 {
-                    if (root.TryGetProperty("id", out var idProp)) clubId = idProp.ToString();
-                    else if (root.TryGetProperty("response", out var resp) && resp.ValueKind == JsonValueKind.Array && resp.GetArrayLength() > 0)
+                    if (root.TryGetProperty("id", out JsonElement  idProp)) clubId = idProp.ToString();
+                    else if (root.TryGetProperty("response", out JsonElement  resp) && resp.ValueKind == JsonValueKind.Array && resp.GetArrayLength() > 0)
                     {
-                        var first = resp[0];
-                        if (first.TryGetProperty("id", out var id2)) clubId = id2.ToString();
-                        else if (first.TryGetProperty("team", out var team) && team.TryGetProperty("id", out var teamId)) clubId = teamId.ToString();
+                        JsonElement first = resp[0];
+                        if (first.TryGetProperty("id", out JsonElement id2)) clubId = id2.ToString();
+                        else if (first.TryGetProperty("team", out JsonElement team) && team.TryGetProperty("id", out JsonElement teamId)) clubId = teamId.ToString();
                     }
                 }
             }
@@ -56,13 +56,13 @@ public class ClubInfoController : ControllerBase
         if (string.IsNullOrEmpty(clubId))
             return Ok(new { raw = clubIdOrContent });
 
-        var clubInfo = await _footballService.GetClubInfoById(clubId);
+        ClubInfo clubInfo = await _footballService.GetClubInfoById(clubId);
         return Ok(clubInfo);
     }
     [HttpGet("byId/{clubId}")]
     public async Task<IActionResult> GetClubInfoById(string clubId)
     {
-        var clubInfo = await _footballService.GetClubInfoById(clubId);
+        ClubInfo clubInfo = await _footballService.GetClubInfoById(clubId);
         return Ok(clubInfo);
     }
 
@@ -71,29 +71,29 @@ public class ClubInfoController : ControllerBase
     {
         try
         {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var club = new ClubInfo();
+            using JsonDocument doc = JsonDocument.Parse(json);
+            JsonElement root = doc.RootElement;
+            ClubInfo club = new();
 
             JsonElement source = root;
             if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
                 source = root[0];
 
-            if (source.ValueKind == JsonValueKind.Object && source.TryGetProperty("response", out var resp) && resp.ValueKind == JsonValueKind.Array && resp.GetArrayLength() > 0)
+            if (source.ValueKind == JsonValueKind.Object && source.TryGetProperty("response", out JsonElement resp) && resp.ValueKind == JsonValueKind.Array && resp.GetArrayLength() > 0)
                 source = resp[0];
 
             if (source.ValueKind == JsonValueKind.Object)
             {
-                if (source.TryGetProperty("id", out var idProp)) club.clubID = idProp.ToString() ?? string.Empty;
-                if (source.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String) club.clubName = nameProp.GetString() ?? string.Empty;
-                if (source.TryGetProperty("logo", out var logoProp) && logoProp.ValueKind == JsonValueKind.String) club.clubLogo = logoProp.GetString() ?? string.Empty;
-                if (source.TryGetProperty("logoUrl", out var logoUrlProp) && logoUrlProp.ValueKind == JsonValueKind.String) club.clubLogo = logoUrlProp.GetString() ?? club.clubLogo;
+                if (source.TryGetProperty("id", out JsonElement idProp)) club.clubID = idProp.ToString() ?? string.Empty;
+                if (source.TryGetProperty("name", out JsonElement nameProp) && nameProp.ValueKind == JsonValueKind.String) club.clubName = nameProp.GetString() ?? string.Empty;
+                if (source.TryGetProperty("logo", out JsonElement logoProp) && logoProp.ValueKind == JsonValueKind.String) club.clubLogo = logoProp.GetString() ?? string.Empty;
+                if (source.TryGetProperty("logoUrl", out JsonElement logoUrlProp) && logoUrlProp.ValueKind == JsonValueKind.String) club.clubLogo = logoUrlProp.GetString() ?? club.clubLogo;
 
-                if (source.TryGetProperty("team", out var teamProp) && teamProp.ValueKind == JsonValueKind.Object)
+                if (source.TryGetProperty("team", out JsonElement teamProp) && teamProp.ValueKind == JsonValueKind.Object)
                 {
-                    if (teamProp.TryGetProperty("id", out var teamId)) club.clubID = club.clubID == string.Empty ? teamId.ToString() ?? string.Empty : club.clubID;
-                    if (teamProp.TryGetProperty("name", out var tName) && tName.ValueKind == JsonValueKind.String) club.clubName = string.IsNullOrEmpty(club.clubName) ? tName.GetString() ?? string.Empty : club.clubName;
-                    if (teamProp.TryGetProperty("logo", out var tLogo) && tLogo.ValueKind == JsonValueKind.String) club.clubLogo = string.IsNullOrEmpty(club.clubLogo) ? tLogo.GetString() ?? string.Empty : club.clubLogo;
+                    if (teamProp.TryGetProperty("id", out JsonElement teamId)) club.clubID = club.clubID == string.Empty ? teamId.ToString() ?? string.Empty : club.clubID;
+                    if (teamProp.TryGetProperty("name", out JsonElement tName) && tName.ValueKind == JsonValueKind.String) club.clubName = string.IsNullOrEmpty(club.clubName) ? tName.GetString() ?? string.Empty : club.clubName;
+                    if (teamProp.TryGetProperty("logo", out JsonElement tLogo) && tLogo.ValueKind == JsonValueKind.String) club.clubLogo = string.IsNullOrEmpty(club.clubLogo) ? tLogo.GetString() ?? string.Empty : club.clubLogo;
                 }
             }
 
