@@ -1,6 +1,4 @@
-using Microsoft.Extensions.Configuration;
 using System.Text.Json;
-using System.Globalization;
 using DevopsGroup1ProjectBackend.Models;
 using DevopsGroup1ProjectBackend.DTOs;
 using Sprache;
@@ -22,7 +20,6 @@ public class HightlyFootballService
             ?? throw new InvalidOperationException("Football API URL not found in configuration");
     }
 
-
     private HttpRequestMessage SetRequestMessageHeader(HttpMethod httpType,  string url)
     {
         var request = new HttpRequestMessage(httpType, url);
@@ -31,7 +28,6 @@ public class HightlyFootballService
 
         return request;
     }
-
 
     public async Task<Player> GetPlayerStats(int playerId)
     {
@@ -51,28 +47,69 @@ public class HightlyFootballService
         if (apiResponse == null || apiResponse.Length == 0)
             throw new Exception("No player data found");
 
-        return MapToPlayerModel(apiResponse[0]);
+        var player = MapToPlayerModel(apiResponse[0]);
+
+        // Try to enrich player with club logo by resolving club id and fetching club info
+        if (!string.IsNullOrEmpty(player.Club.clubName))
+        {
+            try
+            {
+                var clubSearchResult = await GetClubIDByClubName(player.Club.clubName);
+                var clubId = clubSearchResult;
+
+                // If the search result looks like JSON, try to extract an id
+                if (!string.IsNullOrEmpty(clubSearchResult) && (clubSearchResult.TrimStart().StartsWith("{") || clubSearchResult.TrimStart().StartsWith("[")))
+                {
+                    try
+                    {
+                        using var doc2 = JsonDocument.Parse(clubSearchResult);
+                        var root2 = doc2.RootElement;
+                        string extracted = string.Empty;
+
+                        if (root2.ValueKind == JsonValueKind.Array && root2.GetArrayLength() > 0)
+                        {
+                            TryGetIdFromElement(root2[0], out extracted);
+                        }
+                        else if (root2.ValueKind == JsonValueKind.Object && root2.TryGetProperty("response", out var resp2) && resp2.ValueKind == JsonValueKind.Array && resp2.GetArrayLength() > 0)
+                        {
+                            TryGetIdFromElement(resp2[0], out extracted);
+                        }
+                        else
+                        {
+                            TryGetIdFromElement(root2, out extracted);
+                        }
+
+                        if (!string.IsNullOrEmpty(extracted))
+                            clubId = extracted;
+
+                    }
+                    catch { /* ignore parse errors, keep raw result */ }
+                }
+
+                // If we now have something that looks like an id, call GetClubInfoById
+                if (!string.IsNullOrEmpty(clubId))
+                {
+                    try
+                    {
+                        var clubInfo = await GetClubInfoById(clubId);
+                        if (!string.IsNullOrEmpty(clubInfo.clubLogo))
+                            player.Club.clubLogo = clubInfo.clubLogo;
+
+                        if (!string.IsNullOrEmpty(clubInfo.clubID))
+                            player.Club.clubID = clubInfo.clubID;
+                    }
+                    catch { /* ignore failures and return player without logo */ }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DEBUG] club enrichment failed: {ex.Message}");
+            }
+        }
+
+        return player;
     }
-
-    public async Task<Player> getPlayerLeagueAndClub(int playerId)
-    {
-        var url = $"https://{_url}/players/{playerId}/statistics";
-
-        var request = SetRequestMessageHeader(HttpMethod.Get, url);
-        var response = await _httpClient.SendAsync(request);
-        
-        if (!response.IsSuccessStatusCode)
-            throw new Exception($"Error fetching player statistics data. Status: {response.StatusCode}");
-        
-        var json = await response.Content.ReadAsStringAsync();
-        var apiResponse = JsonSerializer.Deserialize<PlayerStatisticsResponse[]>(json);
-
-        if (apiResponse == null || apiResponse.Length == 0)
-            throw new Exception("No player statistics data found");
-            
-        return MapToPlayerModelWithLeague(apiResponse[0]);
-    }
-
+    
     public async Task<Player> GetPlayerWithClubLogo(int playerId)
     {
         // First get the player data
@@ -96,10 +133,10 @@ public class HightlyFootballService
         return player;
     }
 
-    public async Task<LeagueInfo> GetLeagueInfo(string leagueName)
+    public async Task<Leauge> GetLeagueInfo(string leagueName)
     {
         // Using football-highlights-api to get league info
-        var url = $"https://{_url}/leagues/search?name={leagueName}";
+        var url = $"https://{_url}/leagues?leagueName={leagueName}&limit=1";
         
         var request = SetRequestMessageHeader(HttpMethod.Get, url);
         
@@ -109,35 +146,245 @@ public class HightlyFootballService
             throw new Exception($"Error fetching league data. Status: {response.StatusCode}");
 
         var json = await response.Content.ReadAsStringAsync();
+
+        // The API may return different shapes: an array, an object with a `response` or `data` array,
+        // or a plain object matching our `Leauge` DTO. System.Text.Json is case-sensitive by default
+        // and will fail if the JSON shape doesn't match the target type exactly. To be robust, try
+        // to detect common shapes and deserialize the first meaningful element.
+
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+        Leauge? apiResponse = null;
+
         
-        // For now, return basic info - you'll need to map actual response structure
-        return new LeagueInfo
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        JsonElement source = root;
+
+        // If the root is an array, take the first element
+        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
         {
-            leagueName = leagueName,
-            leagueLogo = "N/A" // TODO added this function
-        };
+            source = root[0];
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+
+            if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
+                source = data[0];
+
+        }
+
+        // Attempt to deserialize the selected element
+        apiResponse = JsonSerializer.Deserialize<Leauge>(source.GetRawText(), options);
+        
+
+        if (apiResponse == null)
+            throw new Exception("Unable to parse league information from API response.");
+
+        // Map and return model
+        return MapToLeagueModle(apiResponse);
     }
 
+    // Fetch club info (id, name, logo) by performing a name search against the teams endpoint
+    // Many APIs expose a /teams/search?name=... endpoint which returns an array of matching teams
     public async Task<ClubInfo> GetClubInfo(string clubName)
     {
-        // Using football-highlights-api to get club info
-        var url = $"https://{_url}/clubs/search?name={clubName}";
-        
+        var url = $"https://{_url}/teams/search?name={Uri.EscapeDataString(clubName)}";
+
         var request = SetRequestMessageHeader(HttpMethod.Get, url);
-        
+        var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+            throw new Exception($"Error fetching club data. Status: {response.StatusCode}");
+
+        var json = await response.Content.ReadAsStringAsync();
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            JsonElement source = root;
+            if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
+                source = root[0];
+
+            // Some APIs return an object with response array
+            if (source.ValueKind == JsonValueKind.Object && source.TryGetProperty("response", out var resp) && resp.ValueKind == JsonValueKind.Array && resp.GetArrayLength() > 0)
+                source = resp[0];
+
+            var club = new ClubInfo { clubName = clubName };
+
+            if (source.ValueKind == JsonValueKind.Object)
+            {
+                if (source.TryGetProperty("id", out var idProp)) club.clubID = idProp.ToString();
+                if (source.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String) club.clubName = nameProp.GetString() ?? club.clubName;
+                if (source.TryGetProperty("logo", out var logoProp) && logoProp.ValueKind == JsonValueKind.String) club.clubLogo = logoProp.GetString() ?? club.clubLogo;
+                if (source.TryGetProperty("logoUrl", out var logoUrlProp) && logoUrlProp.ValueKind == JsonValueKind.String) club.clubLogo = logoUrlProp.GetString() ?? club.clubLogo;
+            }
+
+            return club;
+        }
+        catch (JsonException)
+        {
+            return new ClubInfo { clubName = clubName };
+        }
+    }
+
+    // Return the club ID (string) found by club name. Tries to parse common JSON shapes returned by third-party APIs.
+    public virtual async Task<string> GetClubIDByClubName(string clubName)
+    {
+        // Try multiple possible search URL patterns for robustness against different API shapes
+        var candidates = new[] {
+            $"https://{_url}/teams/search?name={Uri.EscapeDataString(clubName)}",
+            $"https://{_url}/teams?name={Uri.EscapeDataString(clubName)}",
+            $"https://{_url}/teams/search?query={Uri.EscapeDataString(clubName)}",
+            $"https://{_url}/clubs/search?name={Uri.EscapeDataString(clubName)}",
+            $"https://{_url}/clubs?name={Uri.EscapeDataString(clubName)}"
+        };
+
+        foreach (var url in candidates)
+        {
+            try
+            {
+                var request = SetRequestMessageHeader(HttpMethod.Get, url);
+                var response = await _httpClient.SendAsync(request);
+                if (!response.IsSuccessStatusCode)
+                {
+                    // try next candidate
+                    Console.WriteLine($"[DEBUG] search attempt {url} returned {(int)response.StatusCode} {response.StatusCode}");
+                    continue;
+                }
+
+                var content = await response.Content.ReadAsStringAsync();
+
+                // Try to parse the JSON and extract an ID in a few common shapes
+                try
+                {
+                    using var doc = JsonDocument.Parse(content);
+                    var root = doc.RootElement;
+
+                    // If array returned, take first element
+                    if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
+                    {
+                        var first = root[0];
+                        // Try several locations
+                        if (TryGetIdFromElement(first, out var idFromArray))
+                            return idFromArray;
+                    }
+
+                    // If response under "data" property (many APIs use this shape)
+                    if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Array && dataProp.GetArrayLength() > 0)
+                    {
+                        var first = dataProp[0];
+                        if (TryGetIdFromElement(first, out var idFromData))
+                            return idFromData;
+                    }
+
+                    // If object with "response" array (common shape)
+                    if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out var responseProp) && responseProp.ValueKind == JsonValueKind.Array && responseProp.GetArrayLength() > 0)
+                    {
+                        var first = responseProp[0];
+                        if (TryGetIdFromElement(first, out var idFromResponse))
+                            return idFromResponse;
+                    }
+
+                    // If object with id at root or nested under "team" / "club"
+                    if (TryGetIdFromElement(root, out var idFromRoot))
+                        return idFromRoot;
+                }
+                catch (JsonException)
+                {
+                    // fall through and return raw content as fallback
+                }
+
+                // If parsing didn't find id, but response contains an "id" substring, return content so caller can inspect
+                return content;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DEBUG] GetClubIDByClubName attempt failed for {url}: {ex.Message}");
+                // try next
+            }
+        }
+
+        throw new Exception("Could not find a working team search endpoint for this API host.");
+    }
+
+    public async Task<ClubInfo> GetClubInfoById(string clubId)
+    {
+        // Use the teams/{id} endpoint which returns id/name/logo in many APIs
+        var url = $"https://{_url}/teams/{clubId}";
+
+        var request = SetRequestMessageHeader(HttpMethod.Get, url);
+
         var response = await _httpClient.SendAsync(request);
 
         if (!response.IsSuccessStatusCode)
             throw new Exception($"Error fetching club data. Status: {response.StatusCode}");
 
         var json = await response.Content.ReadAsStringAsync();
-        
-        // For now, return basic info - you'll need to map actual response structure
-        return new ClubInfo
+
+        try
         {
-            clubName = clubName,
-            clubLogo = "N/A" // Will need proper mapping when you get real API response
-        };
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            JsonElement source = root;
+            if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
+                source = root[0];
+
+            if (source.ValueKind == JsonValueKind.Object && source.TryGetProperty("response", out var resp) && resp.ValueKind == JsonValueKind.Array && resp.GetArrayLength() > 0)
+                source = resp[0];
+
+            var club = new ClubInfo { clubID = clubId };
+
+            if (source.ValueKind == JsonValueKind.Object)
+            {
+                if (source.TryGetProperty("id", out var idProp)) club.clubID = idProp.ToString();
+                if (source.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String) club.clubName = nameProp.GetString() ?? club.clubName;
+                if (source.TryGetProperty("logo", out var logoProp) && logoProp.ValueKind == JsonValueKind.String) club.clubLogo = logoProp.GetString() ?? club.clubLogo;
+                if (source.TryGetProperty("logoUrl", out var logoUrlProp) && logoUrlProp.ValueKind == JsonValueKind.String) club.clubLogo = logoUrlProp.GetString() ?? club.clubLogo;
+            }
+
+            return club;
+        }
+        catch (JsonException)
+        {
+            return new ClubInfo { clubID = clubId };
+        }
+    }
+
+    // Helper to try to extract an id from a JsonElement (checks common locations)
+    private static bool TryGetIdFromElement(JsonElement el, out string id)
+    {
+        id = string.Empty;
+        try
+        {
+            if (el.ValueKind == JsonValueKind.Object)
+            {
+                if (el.TryGetProperty("id", out var idProp))
+                {
+                    id = idProp.ValueKind == JsonValueKind.String ? idProp.GetString() ?? string.Empty : idProp.ToString();
+                    if (!string.IsNullOrEmpty(id)) return true;
+                }
+
+                // nested under team or club
+                if (el.TryGetProperty("team", out var teamProp) && teamProp.ValueKind == JsonValueKind.Object && teamProp.TryGetProperty("id", out var teamId))
+                {
+                    id = teamId.ValueKind == JsonValueKind.String ? teamId.GetString() ?? string.Empty : teamId.ToString();
+                    if (!string.IsNullOrEmpty(id)) return true;
+                }
+
+                if (el.TryGetProperty("club", out var clubProp) && clubProp.ValueKind == JsonValueKind.Object && clubProp.TryGetProperty("id", out var clubId))
+                {
+                    id = clubId.ValueKind == JsonValueKind.String ? clubId.GetString() ?? string.Empty : clubId.ToString();
+                    if (!string.IsNullOrEmpty(id)) return true;
+                }
+            }
+        }
+        catch { }
+
+        return false;
     }
 
     private int CaculateAge(string request)
@@ -152,8 +399,6 @@ public class HightlyFootballService
 
         return age;
     }
-
-
 
     private Player MapToPlayerModel(PlayerApiResponse? apiResponse)
     {
@@ -200,43 +445,20 @@ public class HightlyFootballService
             LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
         };
     }
-
-    private Player MapToPlayerModelWithLeague(PlayerStatisticsResponse? apiResponse)
+    
+    private Leauge MapToLeagueModle(Leauge? apiResponse)
     {
         if (apiResponse == null)
         {
             throw new InvalidOperationException("Invalid API response: Player statistics data is null");
         }
 
-        // Calculate age from birth date
-        var age = CaculateAge(apiResponse.Profile.BirthDate);
-
-        // Get the most recent national league statistics to extract league information
-        var latestLeagueStats = apiResponse.PerCompetition
-            .Where(comp => comp.Type == "national league")
-            .OrderByDescending(comp => comp.Season)
-            .FirstOrDefault();
-        
-        var leagueInfo = new LeagueInfo();
-        if (latestLeagueStats != null)
+        return new Leauge
         {
-            leagueInfo.leagueName = latestLeagueStats.League;
-            leagueInfo.leagueLogo = "N/A"; // TODO add this logic
-        }
-
-        return new Player
-        {
-            Id = apiResponse.Id,
-            Name = apiResponse.Name,
-            Age = age,
-            Height = apiResponse.Profile.Height,
-            Nationality = apiResponse.Profile.Citizenship,
-            MarketValue = "N/A", // Not available in statistics endpoint
-            Position = apiResponse.Profile.Position.Main,
-            Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
-            League = leagueInfo, // This is the key addition - populating league information
-            Transfers = new List<Transfer>(), // Not available in statistics endpoint
-            LatestTransfer = null // Not available in statistics endpoint
+            name = apiResponse.name,
+            logo = apiResponse.logo,
+            seasons = apiResponse.seasons,
+            country = apiResponse.country
         };
     }
 }

@@ -38,6 +38,7 @@ Console.WriteLine("================================");
 using var httpClient = new HttpClient();
 var test = new HightlyFootballServiceTest(httpClient, configuration);
 await test.TestPlayerStats();
+await test.TestLeague();
 
 builder.WebHost.ConfigureKestrel(options =>
 {

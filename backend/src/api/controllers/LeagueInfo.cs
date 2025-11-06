@@ -16,4 +16,11 @@ public class LeagueInfoController : ControllerBase
         var leagueInfo = await _footballService.GetLeagueInfo(name);
         return Ok(leagueInfo);
     }
+
+    // [HttpGet("{logo}")]
+    // public async Task<IActionResult> GetLeagueInfo(string name)
+    // {
+    //     var leagueInfo = await _footballService.GetLeagueInfo(name);
+    //     return Ok(leagueInfo);
+    // }
 }

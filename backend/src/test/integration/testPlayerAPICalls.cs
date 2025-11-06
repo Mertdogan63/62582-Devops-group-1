@@ -1,10 +1,3 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Configuration;
-using System.Text.Json;
-using System.Globalization;
-using DevopsGroup1ProjectBackend.Models;
-using DevopsGroup1ProjectBackend.DTOs;
-using Sprache;
 
 public class HightlyFootballServiceTest
 {
@@ -32,10 +25,10 @@ public class HightlyFootballServiceTest
 
         return request;
     }
-    
+
     public async Task TestPlayerStats()
     {
-        
+
         // Setup configuration
         var configuration = new ConfigurationBuilder()
             .AddEnvironmentVariables()
@@ -58,30 +51,30 @@ public class HightlyFootballServiceTest
             var request = SetRequestMessageHeader(HttpMethod.Get, url);
             var response = await testClient.SendAsync(request);
             var responseContent = await response.Content.ReadAsStringAsync();
-            
+
             // Test the statistics endpoint directly to see the raw response
             Console.WriteLine("\n📊 Testing statistics endpoint directly:");
             try
             {
-                var statsUrl = "https://football-highlights-api.p.rapidapi.com/players/33481/statistics";
-                var statsRequest = SetRequestMessageHeader(HttpMethod.Get, statsUrl);
                 
+                var statsRequest = SetRequestMessageHeader(HttpMethod.Get, url);
+
                 var statsResponse = await testClient.SendAsync(statsRequest);
                 var statsContent = await statsResponse.Content.ReadAsStringAsync();
-                
+
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"❌ Statistics endpoint test failed: {ex.Message}");
             }
-            
+
             if (response.IsSuccessStatusCode)
             {
                 var player = await service.GetPlayerStats(playerID);
-                
+
                 Console.WriteLine("✅ Player Stats Retrieved:");
                 Console.WriteLine($"📝 Name: {player.Name}");
-                Console.WriteLine($"🖼️ Player Image URL: {player.LogoUrl}"); // ! This is not in the api but it is
+                // Console.WriteLine($"🖼️ Player Image URL: {player.LogoUrl}"); // ! This is not in the api but it is
                 Console.WriteLine($"🎂 Age: {player.Age}");
                 Console.WriteLine($"📏 Height: {player.Height}");
                 Console.WriteLine($"🌍 Nationality: {player.Nationality}");
@@ -91,8 +84,8 @@ public class HightlyFootballServiceTest
                 await Task.Delay(2000);
                 Console.WriteLine($"🏢 Club: {player.Club.clubName}");
                 Console.WriteLine($"🖼️ Club Logo: {player.Club.clubLogo}");
-                Console.WriteLine($"🏆 League: {player.League.leagueName}");
-                Console.WriteLine($"🖼️ League Logo: {player.League.leagueLogo}");
+                // Console.WriteLine($"🏆 League: {player.League.leagueName}"); // ! can get this data from a player from the api
+                // Console.WriteLine($"🖼️ League Logo: {player.League.leagueLogo}"); // ! can get this data from a player from the api
 
             }
             else
@@ -100,6 +93,66 @@ public class HightlyFootballServiceTest
                 Console.WriteLine($"❌ API call failed with status: {response.StatusCode}");
                 Console.WriteLine("💡 This means you need to subscribe to this API on RapidAPI");
                 Console.WriteLine("🔗 Go to https://rapidapi.com and search for 'API Football'");
+
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"❌ Test Failed: {ex.Message}");
+            Console.WriteLine($"🔍 Stack Trace: {ex.StackTrace}");
+
+            // Check if API key is being loaded
+            var apiKey = configuration["API_FOOTBALL_KEY"];
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                Console.WriteLine("⚠️  API key not found in environment variables!");
+            }
+            else
+            {
+                Console.WriteLine($"✅ API key loaded: {apiKey.Substring(0, Math.Min(8, apiKey.Length))}...");
+            }
+        }
+    }
+
+
+    public async Task TestLeague()
+    {
+        
+        // Setup configuration
+        var configuration = new ConfigurationBuilder()
+            .AddEnvironmentVariables()
+            .Build();
+
+        // Create service
+        var httpClient = new HttpClient();
+        var service = new HightlyFootballService(httpClient, configuration);
+
+        try
+        {
+            var leagueName = "Superettan";
+            Console.WriteLine("\n 🔍 Testing API connection with league name = " + leagueName);
+            Console.WriteLine("📡 Making API call...");
+
+            // Test with a simple HTTP request first to see the response
+            var testClient = new HttpClient();
+            var url = $"https://{_url}/leagues?leagueName={leagueName}";
+
+            var request = SetRequestMessageHeader(HttpMethod.Get, url);
+            var response = await testClient.SendAsync(request);
+            var responseContent = await response.Content.ReadAsStringAsync();
+                        
+            if (response.IsSuccessStatusCode)
+            {
+                var League = await service.GetLeagueInfo(leagueName);
+                
+                Console.WriteLine("✅ League Stats Retrieved:");
+                Console.WriteLine($"🏆 League: {League.name}");
+                Console.WriteLine($"🖼️ League Logo: {League.logo}");
+
+            }
+            else
+            {
+                Console.WriteLine($"❌ API call failed with status: {response.StatusCode}");
             
             }
         }
@@ -120,5 +173,6 @@ public class HightlyFootballServiceTest
             }
         }
     }
+
 
 }
