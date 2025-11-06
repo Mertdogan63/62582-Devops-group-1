@@ -177,27 +177,41 @@ namespace DevopsGroup1ProjectBackend.DTOs
     }
     public class Leauge
     {
-        [JsonPropertyName("Leauge")]
-        public string LeaugeName { get; set; } = string.Empty;
-        public string Leauge_Logo { get; set; } = string.Empty;
-        public Seasons[] seasons { get; set; } = null;
 
-        public Country country { get; set; } = null;
+        [JsonPropertyName("id")]
+        public int id { get; set; }
+
+        [JsonPropertyName("logo")]
+        public string logo { get; set; } = string.Empty;
+
+        [JsonPropertyName("name")]
+        public string name { get; set; }
+        
+
+        [JsonPropertyName("seasons")]
+        public Seasons[] seasons { get; set; }
+
+        [JsonPropertyName("country")]
+        public Country country { get; set; }
 
     }
     
     public class Seasons
     {
-        [JsonPropertyName("Seasons")]
-        public int season { get; set; } = 0;
+        [JsonPropertyName("season")]
+        public int season { get; set; }
         
     }
     public class Country
     {
-        [JsonPropertyName("Country")]
-        public string code { get; set; } = string.Empty;
-        public string name { get; set; } = string.Empty;
-        public string logo { get; set; } = string.Empty;
+        [JsonPropertyName("code")]
+        public string code { get; set; }
+
+        [JsonPropertyName("name")]
+        public string name { get; set; }
+        
+        [JsonPropertyName("logo")]
+        public string logo { get; set; }
         
     }
 }

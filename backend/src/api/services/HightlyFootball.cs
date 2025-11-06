@@ -157,7 +157,7 @@ public class HightlyFootballService
     public async Task<Leauge> GetLeagueInfo(string leagueName)
     {
         // Using football-highlights-api to get league info
-        var url = $"https://{_url}/leagues?leagueName={leagueName}";
+        var url = $"https://{_url}/leagues?leagueName={leagueName}&limit=1";
         
         var request = SetRequestMessageHeader(HttpMethod.Get, url);
         
@@ -168,9 +168,42 @@ public class HightlyFootballService
 
         var json = await response.Content.ReadAsStringAsync();
 
-        var apiResponse = JsonSerializer.Deserialize<Leauge>(json);
+        // The API may return different shapes: an array, an object with a `response` or `data` array,
+        // or a plain object matching our `Leauge` DTO. System.Text.Json is case-sensitive by default
+        // and will fail if the JSON shape doesn't match the target type exactly. To be robust, try
+        // to detect common shapes and deserialize the first meaningful element.
 
-        // For now, return basic info - you'll need to map actual response structure
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+        Leauge? apiResponse = null;
+
+        
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        JsonElement source = root;
+
+        // If the root is an array, take the first element
+        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
+        {
+            source = root[0];
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+
+            if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
+                source = data[0];
+
+        }
+
+        // Attempt to deserialize the selected element
+        apiResponse = JsonSerializer.Deserialize<Leauge>(source.GetRawText(), options);
+        
+
+        if (apiResponse == null)
+            throw new Exception("Unable to parse league information from API response.");
+
+        // Map and return model
         return MapToLeagueModle(apiResponse);
     }
 
@@ -484,8 +517,8 @@ public class HightlyFootballService
 
         return new Leauge
         {
-            LeaugeName = apiResponse.LeaugeName,
-            Leauge_Logo = apiResponse.Leauge_Logo,
+            name = apiResponse.name,
+            logo = apiResponse.logo,
             seasons = apiResponse.seasons,
             country = apiResponse.country
         };

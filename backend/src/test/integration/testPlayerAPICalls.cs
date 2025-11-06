@@ -153,8 +153,8 @@ public class HightlyFootballServiceTest
                 var League = await service.GetLeagueInfo(leagueName);
                 
                 Console.WriteLine("✅ League Stats Retrieved:");
-                Console.WriteLine($"🏆 League: {League.LeaugeName}");
-                Console.WriteLine($"🖼️ League Logo: {League.Leauge_Logo}");
+                Console.WriteLine($"🏆 League: {League.name}");
+                Console.WriteLine($"🖼️ League Logo: {League.logo}");
 
             }
             else
