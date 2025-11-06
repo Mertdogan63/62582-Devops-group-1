@@ -81,7 +81,7 @@ public class HightlyFootballServiceTest
 
                 Console.WriteLine("✅ Player Stats Retrieved:");
                 Console.WriteLine($"📝 Name: {player.Name}");
-                Console.WriteLine($"🖼️ Player Image URL: {player.LogoUrl}"); // ! This is not in the api but it is
+                // Console.WriteLine($"🖼️ Player Image URL: {player.LogoUrl}"); // ! This is not in the api but it is
                 Console.WriteLine($"🎂 Age: {player.Age}");
                 Console.WriteLine($"📏 Height: {player.Height}");
                 Console.WriteLine($"🌍 Nationality: {player.Nationality}");
@@ -91,8 +91,8 @@ public class HightlyFootballServiceTest
                 await Task.Delay(2000);
                 Console.WriteLine($"🏢 Club: {player.Club.clubName}");
                 Console.WriteLine($"🖼️ Club Logo: {player.Club.clubLogo}");
-                Console.WriteLine($"🏆 League: {player.League.leagueName}");
-                Console.WriteLine($"🖼️ League Logo: {player.League.leagueLogo}");
+                // Console.WriteLine($"🏆 League: {player.League.leagueName}"); // ! can get this data from a player from the api
+                // Console.WriteLine($"🖼️ League Logo: {player.League.leagueLogo}"); // ! can get this data from a player from the api
 
             }
             else
@@ -137,7 +137,7 @@ public class HightlyFootballServiceTest
         try
         {
             var leagueName = "Superettan";
-            Console.WriteLine("🔍 Testing API connection with league name = " + leagueName);
+            Console.WriteLine("\n 🔍 Testing API connection with league name = " + leagueName);
             Console.WriteLine("📡 Making API call...");
 
             // Test with a simple HTTP request first to see the response
