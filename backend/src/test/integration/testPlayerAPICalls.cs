@@ -1,10 +1,3 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Configuration;
-using System.Text.Json;
-using System.Globalization;
-using DevopsGroup1ProjectBackend.Models;
-using DevopsGroup1ProjectBackend.DTOs;
-using Sprache;
 
 public class HightlyFootballServiceTest
 {

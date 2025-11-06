@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using DevopsGroup1ProjectBackend.Models;
 
 [ApiController]
 [Route("api/[controller]")]

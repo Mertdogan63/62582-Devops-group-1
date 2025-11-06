@@ -185,33 +185,33 @@ namespace DevopsGroup1ProjectBackend.DTOs
         public string logo { get; set; } = string.Empty;
 
         [JsonPropertyName("name")]
-        public string name { get; set; }
-        
+        public string name { get; set; } = string.Empty;
+
 
         [JsonPropertyName("seasons")]
-        public Seasons[] seasons { get; set; }
+        public Seasons[] seasons { get; set; } = new Seasons[] { };
 
         [JsonPropertyName("country")]
-        public Country country { get; set; }
+        public Country country { get; set; } = new Country();
 
     }
     
     public class Seasons
     {
         [JsonPropertyName("season")]
-        public int season { get; set; }
+        public int season { get; set; } = 0;
         
     }
     public class Country
     {
         [JsonPropertyName("code")]
-        public string code { get; set; }
+        public string code { get; set; } = string.Empty;
 
         [JsonPropertyName("name")]
-        public string name { get; set; }
-        
+        public string name { get; set; } = string.Empty;
+
         [JsonPropertyName("logo")]
-        public string logo { get; set; }
+        public string logo { get; set; } = string.Empty;
         
     }
 }

@@ -1,6 +1,4 @@
-using Microsoft.Extensions.Configuration;
 using System.Text.Json;
-using System.Globalization;
 using DevopsGroup1ProjectBackend.Models;
 using DevopsGroup1ProjectBackend.DTOs;
 using Sprache;
@@ -22,7 +20,6 @@ public class HightlyFootballService
             ?? throw new InvalidOperationException("Football API URL not found in configuration");
     }
 
-
     private HttpRequestMessage SetRequestMessageHeader(HttpMethod httpType,  string url)
     {
         var request = new HttpRequestMessage(httpType, url);
@@ -31,7 +28,6 @@ public class HightlyFootballService
 
         return request;
     }
-
 
     public async Task<Player> GetPlayerStats(int playerId)
     {
@@ -113,24 +109,7 @@ public class HightlyFootballService
 
         return player;
     }
-
-    public async Task<Player> getPlayerLeague(string url, int playerId)
-    {
-        var request = SetRequestMessageHeader(HttpMethod.Get, url);
-        var response = await _httpClient.SendAsync(request);
-        
-        if (!response.IsSuccessStatusCode)
-            throw new Exception($"Error fetching player statistics data. Status: {response.StatusCode}");
-        
-        var json = await response.Content.ReadAsStringAsync();
-        var apiResponse = JsonSerializer.Deserialize<PlayerStatisticsResponse[]>(json);
-
-        if (apiResponse == null || apiResponse.Length == 0)
-            throw new Exception("No player statistics data found");
-            
-        return MapToPlayerModelWithLeague(apiResponse[0]);
-    }
-
+    
     public async Task<Player> GetPlayerWithClubLogo(int playerId)
     {
         // First get the player data
@@ -421,8 +400,6 @@ public class HightlyFootballService
         return age;
     }
 
-
-
     private Player MapToPlayerModel(PlayerApiResponse? apiResponse)
     {
         if (apiResponse == null)
@@ -466,45 +443,6 @@ public class HightlyFootballService
             Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
             Transfers = transfers,
             LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
-        };
-    }
-
-    private Player MapToPlayerModelWithLeague(PlayerStatisticsResponse? apiResponse)
-    {
-        if (apiResponse == null)
-        {
-            throw new InvalidOperationException("Invalid API response: Player statistics data is null");
-        }
-
-        // Calculate age from birth date
-        var age = CaculateAge(apiResponse.Profile.BirthDate);
-
-        // Get the most recent national league statistics to extract league information
-        var latestLeagueStats = apiResponse.PerCompetition
-            .Where(comp => comp.Type == "national league")
-            .OrderByDescending(comp => comp.Season)
-            .FirstOrDefault();
-
-        var leagueInfo = new LeagueInfo();
-        if (latestLeagueStats != null)
-        {
-            leagueInfo.leagueName = latestLeagueStats.League;
-            leagueInfo.leagueLogo = "N/A"; // TODO add this logic
-        }
-
-        return new Player
-        {
-            Id = apiResponse.Id,
-            Name = apiResponse.Name,
-            Age = age,
-            Height = apiResponse.Profile.Height,
-            Nationality = apiResponse.Profile.Citizenship,
-            MarketValue = "N/A", // Not available in statistics endpoint
-            Position = apiResponse.Profile.Position.Main,
-            Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
-            League = leagueInfo, // This is the key addition - populating league information
-            Transfers = new List<Transfer>(), // Not available in statistics endpoint
-            LatestTransfer = null // Not available in statistics endpoint
         };
     }
     
