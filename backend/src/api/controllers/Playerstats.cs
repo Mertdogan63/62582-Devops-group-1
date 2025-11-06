@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using DevopsGroup1ProjectBackend.Models;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -40,11 +39,11 @@ public class PlayerStatsController : ControllerBase
         }
     }
     [HttpGet("{id}/statistics")]
-    public async Task<IActionResult> GetPlayerLeagueAndClub(int id)
+    public async Task<IActionResult> GetLeague(string name)
     {
         try
         {
-            var player = await _footballService.getPlayerLeagueAndClub(id);
+            var player = await _footballService.GetLeagueInfo(name);
             return Ok(player);
         }
         catch (Exception ex)

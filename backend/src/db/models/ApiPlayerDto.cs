@@ -39,9 +39,10 @@ namespace DevopsGroup1ProjectBackend.DTOs
         
         [JsonPropertyName("citizenship")]
         public string Citizenship { get; set; } = string.Empty;
-        
+
         [JsonPropertyName("position")]
         public PlayerPosition Position { get; set; } = new();
+
     }
 
     public class PlayerClub
@@ -172,6 +173,45 @@ namespace DevopsGroup1ProjectBackend.DTOs
     {
         [JsonPropertyName("club")]
         public string Club { get; set; } = string.Empty;
+        
+    }
+    public class Leauge
+    {
+
+        [JsonPropertyName("id")]
+        public int id { get; set; }
+
+        [JsonPropertyName("logo")]
+        public string logo { get; set; } = string.Empty;
+
+        [JsonPropertyName("name")]
+        public string name { get; set; } = string.Empty;
+
+
+        [JsonPropertyName("seasons")]
+        public Seasons[] seasons { get; set; } = new Seasons[] { };
+
+        [JsonPropertyName("country")]
+        public Country country { get; set; } = new Country();
+
+    }
+    
+    public class Seasons
+    {
+        [JsonPropertyName("season")]
+        public int season { get; set; } = 0;
+        
+    }
+    public class Country
+    {
+        [JsonPropertyName("code")]
+        public string code { get; set; } = string.Empty;
+
+        [JsonPropertyName("name")]
+        public string name { get; set; } = string.Empty;
+
+        [JsonPropertyName("logo")]
+        public string logo { get; set; } = string.Empty;
         
     }
 }
