@@ -47,7 +47,8 @@ public class HightlyFootballService
         if (apiResponse == null || apiResponse.Length == 0)
             throw new Exception("No player data found");
 
-        var player = MapToPlayerModel(apiResponse[0]);
+        playerDTO playerDTO = new playerDTO();
+        var player = await playerDTO.MapToPlayerModel(apiResponse[0]);
 
         // Try to enrich player with club logo by resolving club id and fetching club info
         if (!string.IsNullOrEmpty(player.Club.clubName))
@@ -167,7 +168,8 @@ public class HightlyFootballService
                             // Get full league info including ID and logo
                             var leagueInfo = await GetLeagueInfo(leagueName);
                             Console.WriteLine($"[DEBUG] League info retrieved: ID={leagueInfo.id}, Name={leagueInfo.name}, Logo={leagueInfo.logo}");
-                            player.League = MapToLeagueModle(leagueInfo);
+                            leaugeDTO leaugeDTO = new leaugeDTO();
+                            player.League = await leaugeDTO.MapToLeagueModle(leagueInfo);
                         }
                         catch (Exception ex)
                         {
@@ -447,87 +449,4 @@ public class HightlyFootballService
         return false;
     }
 
-    private int CaculateAge(string request)
-    {
-        int age = 0;
-        DateTime BirthDateDT = DateTime.Parse(request);
-        age = DateTime.Now.Year - BirthDateDT.Year;
-        if (DateTime.Now.DayOfYear < BirthDateDT.DayOfYear)
-        {
-            age--;
-        }
-
-        return age;
-    }
-
-    private Player MapToPlayerModel(PlayerApiResponse? apiResponse)
-    {
-        if (apiResponse == null)
-        {
-            throw new InvalidOperationException("Invalid API response: Player data is null");
-        }
-
-        var stringOfBrithDate = apiResponse.Profile.BirthDate;
-
-        // Calculate age from birth date
-        var age = CaculateAge(stringOfBrithDate);
-        
-
-        // Get current market value (most recent entry)
-        var currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
-        var marketValueString = currentMarketValue != null
-            ? $"{currentMarketValue.Currency}{currentMarketValue.Value / 1000000.0:F1}M"
-            : "N/A";
-
-        // Map transfers
-        var transfers = apiResponse.Transfers.Select(t => new Transfer
-        {
-            To = t.To,
-            Fee = t.Fee ?? "Free",
-            From = t.From,
-            Type = t.Type,
-            Season = t.Season,
-            MarketValue = t.MarketValue,
-            TransferDate = t.TransferDate
-        }).ToList();
-
-        return new Player
-        {
-            Id = apiResponse.Id,
-            Name = apiResponse.Name,
-            Age = age,
-            Height = apiResponse.Profile.Height,
-            Nationality = apiResponse.Profile.Citizenship,
-            MarketValue = marketValueString,
-            Position = apiResponse.Profile.Position.Main,
-            Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
-            Transfers = transfers,
-            LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
-        };
-    }
-
-    // Get league ID by league name
-    public async Task<string> GetLeagueIDByLeagueName(string leagueName)
-    {
-        try
-        {
-            var league = await GetLeagueInfo(leagueName);
-            return league.id.ToString();
-        }
-        catch (Exception ex)
-        {
-            throw new Exception($"Could not find league ID for {leagueName}: {ex.Message}");
-        }
-    }
-
-    // Map Leauge DTO to LeagueInfo model
-    private League MapToLeagueModle(Leauge apiResponse)
-    {
-        return new League
-        {
-            leagueID = apiResponse.id.ToString(),
-            leagueName = apiResponse.name,
-            leagueLogo = apiResponse.logo
-        };
-    }
 }
