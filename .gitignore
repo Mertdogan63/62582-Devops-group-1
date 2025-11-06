@@ -12,8 +12,6 @@
 HttpsKey*.pfx
 
 # Appsettings with sensitive data
-appsettings.Development.json
-**/appsettings.*.json
 !appsettings.Production.json
 
 # Ignore built output and temporary files for the backend project
