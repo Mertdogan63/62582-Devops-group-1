@@ -13,7 +13,7 @@ namespace unit.Player_test
         {
             int age = 0;
             DateTime BirthDateDT = DateTime.Parse(bDay);
-            var testDate = DateTime.Parse("2025-01-03");
+            DateTime testDate = DateTime.Parse("2025-01-03");
 
             age = testDate.Year - BirthDateDT.Year;
             if (testDate.DayOfYear < BirthDateDT.DayOfYear)

@@ -1,3 +1,4 @@
+using DevopsGroup1ProjectBackend.DTOs;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
@@ -13,7 +14,7 @@ public class LeagueInfoController : ControllerBase
     [HttpGet("{name}")]
     public async Task<IActionResult> GetLeagueInfo(string name)
     {
-        var leagueInfo = await _footballService.GetLeagueInfo(name);
+        Leauge leagueInfo = await _footballService.GetLeagueInfo(name);
         return Ok(leagueInfo);
     }
 }
