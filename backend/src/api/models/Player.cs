@@ -2,6 +2,9 @@ using System.ComponentModel.DataAnnotations;
 
 namespace DevopsGroup1ProjectBackend.Models
 {
+    /// <summary>
+    /// Represents a football player with their profile and transfer information
+    /// </summary>
     public class Player
     {
         [Key]
@@ -17,23 +20,8 @@ namespace DevopsGroup1ProjectBackend.Models
         public ClubInfo Club { get; set; } = new();
         public League League { get; set; } = new();
         
-        
         // Transfer Information
         public List<Transfer> Transfers { get; set; } = new List<Transfer>();
         public Transfer? LatestTransfer { get; set; }
     }
-
-    public class Transfer
-    {
-        public string To { get; set; } = string.Empty;
-        public string Fee { get; set; } = string.Empty;
-        public string From { get; set; } = string.Empty;
-        public string Type { get; set; } = string.Empty;
-        public string Season { get; set; } = string.Empty;
-        public string MarketValue { get; set; } = string.Empty;
-        public string TransferDate { get; set; } = string.Empty;
-    }
-
-    
-  
 }

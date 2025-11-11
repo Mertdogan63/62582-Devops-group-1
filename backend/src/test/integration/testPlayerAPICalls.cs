@@ -1,4 +1,6 @@
 
+using DevopsGroup1ProjectBackend.Models;
+
 public class HightlyFootballServiceTest
 {
     private readonly HttpClient _httpClient;
@@ -54,6 +56,13 @@ public class HightlyFootballServiceTest
             Console.WriteLine($"   Name: {player.League.leagueName}");
             Console.WriteLine($"   ID: {player.League.leagueID}");
             Console.WriteLine($"   Logo URL: {player.League.leagueLogo}");
+
+            Console.WriteLine("Transfer History:");
+            var transferHistory = await service.GetPlayerTransferHistory(playerID);
+            foreach (var transfer in transferHistory.Transfers)
+            {
+                Console.WriteLine($"{transfer.ToClub.Name}) {transfer.ToClub.Logo}");
+            }
 
             Console.WriteLine("\n================================================");
             Console.WriteLine("✅ Test completed successfully!");
