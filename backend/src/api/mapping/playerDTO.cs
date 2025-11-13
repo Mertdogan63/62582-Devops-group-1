@@ -1,3 +1,4 @@
+using System.Globalization;
 using DevopsGroup1ProjectBackend.Models;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
@@ -19,7 +20,7 @@ namespace Backend.DTOPlayer
             // Get current market value (most recent entry)
             FootballPlayerMarketValue? currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
             string marketValueString = currentMarketValue != null
-                ? $"{currentMarketValue.Currency}{currentMarketValue.Value / 1000000.0:F1}M"
+                ? $"{currentMarketValue.Currency}{(currentMarketValue.Value / 1000000.0).ToString("F1", CultureInfo.InvariantCulture)}M"
                 : "N/A";
 
             // Map transfers

@@ -93,7 +93,7 @@ namespace Backend.Tests.Unit.DTO
             var result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
-            Assert.Equal("€50,0M", result.MarketValue);
+            Assert.Equal("€50.0M", result.MarketValue);
         }
 
         [Fact]
@@ -266,7 +266,7 @@ namespace Backend.Tests.Unit.DTO
             var result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
-            Assert.Equal("$75,5M", result.MarketValue);
+            Assert.Equal("$75.5M", result.MarketValue);
         }
 
         // Helper method to create a test FootballPlayer object
