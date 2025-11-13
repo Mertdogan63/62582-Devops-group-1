@@ -52,4 +52,18 @@ public class PlayerStatsController : ControllerBase
             return BadRequest($"Error fetching player statistics: {ex.Message}");
         }
     }
+
+    [HttpGet("{id}/transfer-history")]
+    public async Task<IActionResult> GetPlayerTransferHistory(int id)
+    {
+        try
+        {
+            TransferHistoryResponse transferHistory = await _footballService.GetPlayerTransferHistory(id);
+            return Ok(transferHistory);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest($"Error fetching player transfer history: {ex.Message}");
+        }
+    }
 }
