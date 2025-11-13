@@ -22,12 +22,12 @@ namespace Backend.Tests.Unit.Services.PlayerServices
 
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
-            var footballServiceMock = new Mock<IHightlyFootballService>();
-            var playerStats = new PlayerModel { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
+            Mock<IHightlyFootballService> footballServiceMock = new Mock<IHightlyFootballService>();
+            PlayerModel playerStats = new PlayerModel { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
                 Age = Age, Height = Height, Position = Position,
                 Club = new ClubModel { clubName = ClubName }};
             
-            var playerStatsWithLogo = new PlayerModel { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
+            PlayerModel playerStatsWithLogo = new PlayerModel { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
                 Age = Age, Height = Height, Position = Position,
                 Club = Club};
 
@@ -49,13 +49,13 @@ namespace Backend.Tests.Unit.Services.PlayerServices
         public async Task TestGetPlayerStatistics()
         {
             // Arrange
-            var footballServiceMock = CreateFootballServiceMock();
-            var playerDataService = new PlayerStatsController(footballServiceMock.Object);
+            Mock<IHightlyFootballService> footballServiceMock = CreateFootballServiceMock();
+            PlayerStatsController playerDataService = new PlayerStatsController(footballServiceMock.Object);
 
             // Act
-            var result = await playerDataService.GetPlayerStatistics(PlayerId);
-            var okResult = Assert.IsType<OkObjectResult>(result);
-            var playerStats = Assert.IsType<PlayerModel>(okResult.Value);
+            IActionResult result = await playerDataService.GetPlayerStatistics(PlayerId);
+            OkObjectResult okResult = Assert.IsType<OkObjectResult>(result);
+            PlayerModel playerStats = Assert.IsType<PlayerModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(playerStats);
@@ -71,13 +71,13 @@ namespace Backend.Tests.Unit.Services.PlayerServices
         public async Task TestGetPlayerStatsById()
         {
             // Arrange
-            var footballServiceMock = CreateFootballServiceMock();
-            var playerDataService = new PlayerStatsController(footballServiceMock.Object);
+            Mock<IHightlyFootballService> footballServiceMock = CreateFootballServiceMock();
+            PlayerStatsController playerDataService = new PlayerStatsController(footballServiceMock.Object);
 
             // Act
-            var result = await playerDataService.GetPlayerStats(PlayerId);
-            var okResult = Assert.IsType<OkObjectResult>(result);
-            var playerStats = Assert.IsType<PlayerModel>(okResult.Value);
+            IActionResult result = await playerDataService.GetPlayerStats(PlayerId);
+            OkObjectResult okResult = Assert.IsType<OkObjectResult>(result);
+            PlayerModel playerStats = Assert.IsType<PlayerModel>(okResult.Value);
             // Assert
             Assert.NotNull(playerStats);
             Assert.Equal(PlayerId, playerStats.Id);
@@ -92,13 +92,13 @@ namespace Backend.Tests.Unit.Services.PlayerServices
         public async Task TestGetPlayerWithClubLogo()
         {
             // Arrange
-            var footballServiceMock = CreateFootballServiceMock();
-            var playerDataService = new PlayerStatsController(footballServiceMock.Object);
+            Mock<IHightlyFootballService> footballServiceMock = CreateFootballServiceMock();
+            PlayerStatsController playerDataService = new PlayerStatsController(footballServiceMock.Object);
 
             // Act
-            var result = await playerDataService.GetPlayerWithClubLogo(PlayerId);
-            var okResult = Assert.IsType<OkObjectResult>(result);
-            var playerStats = Assert.IsType<PlayerModel>(okResult.Value);
+            IActionResult result = await playerDataService.GetPlayerWithClubLogo(PlayerId);
+            OkObjectResult okResult = Assert.IsType<OkObjectResult>(result);
+            PlayerModel playerStats = Assert.IsType<PlayerModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(playerStats);
