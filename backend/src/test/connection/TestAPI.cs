@@ -7,7 +7,7 @@ public class TestController : ControllerBase
     [HttpGet("test")]
     public IActionResult GetTestData()
     {
-        var testData = new
+        object testData = new
         {
             Name = "Ivan Perišić",
             Age = 36,

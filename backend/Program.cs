@@ -5,14 +5,14 @@ using Microsoft.Extensions.Configuration;
 Env.Load();
 
 // Build configuration from appsettings and environment variables so tests can read API keys/URLs
-var configuration = new ConfigurationBuilder()
+IConfigurationRoot configuration = new ConfigurationBuilder()
 	.SetBasePath(AppContext.BaseDirectory)
 	.AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
 	.AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")}.json", optional: true, reloadOnChange: false)
 	.AddEnvironmentVariables()
 	.Build();
 
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -36,8 +36,8 @@ Console.WriteLine("🚀 Starting Football API Test...");
 Console.WriteLine("================================");
 
 // Provide an HttpClient and configuration to the test class (constructor expects them)
-using var httpClient = new HttpClient();
-var test = new HightlyFootballServiceTest(httpClient, configuration);
+using HttpClient httpClient = new HttpClient();
+HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
 await test.TestPlayerStats();
 
 builder.WebHost.ConfigureKestrel(options =>
@@ -45,9 +45,9 @@ builder.WebHost.ConfigureKestrel(options =>
     options.ListenAnyIP(5000, listenOptions =>
     {
         // Try to get certificate configuration from environment variables first, then fall back to appsettings
-        var certificatePath = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PATH")
+        string? certificatePath = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PATH")
                               ?? configuration["Kestrel:Certificates:Default:Path"];
-        var certificatePassword = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PASSWORD")
+        string? certificatePassword = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PASSWORD")
                                   ?? configuration["Kestrel:Certificates:Default:Password"];
 
         if (string.IsNullOrEmpty(certificatePath) || string.IsNullOrEmpty(certificatePassword))
@@ -58,7 +58,7 @@ builder.WebHost.ConfigureKestrel(options =>
         listenOptions.UseHttps(certificatePath, certificatePassword);
     });
 });
-var app = builder.Build();
+WebApplication app = builder.Build();
 
 if(app.Environment.IsDevelopment())
 {

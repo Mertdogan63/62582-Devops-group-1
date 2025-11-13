@@ -1,3 +1,4 @@
+using DevopsGroup1ProjectBackend.Models;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
@@ -16,7 +17,7 @@ public class PlayerStatsController : ControllerBase
     {
         try
         {
-            var player = await _footballService.GetPlayerStats(id);
+            Player player = await _footballService.GetPlayerStats(id);
             return Ok(player);
         }
         catch (Exception ex)
@@ -30,7 +31,7 @@ public class PlayerStatsController : ControllerBase
     {
         try
         {
-            var player = await _footballService.GetPlayerWithClubLogo(id);
+            Player player = await _footballService.GetPlayerWithClubLogo(id);
             return Ok(player);
         }
         catch (Exception ex)
@@ -43,7 +44,7 @@ public class PlayerStatsController : ControllerBase
     {
         try
         {
-            var player = await _footballService.GetPlayerStatistics(id);
+            Player player = await _footballService.GetPlayerStatistics(id);
             return Ok(player);
         }
         catch (Exception ex)

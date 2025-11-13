@@ -22,22 +22,22 @@ public class HightlyFootballServiceTest
     {
 
         // Setup configuration
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddEnvironmentVariables()
             .Build();
 
         // Create service
-        var httpClient = new HttpClient();
-        var service = new HightlyFootballService(httpClient, configuration);
+        HttpClient httpClient = new();
+        HightlyFootballService service = new(httpClient, configuration);
 
         try
         {
-            var playerID = 33481;
+            int playerID = 33481;
             Console.WriteLine($"� Testing API connection with player id: {playerID}");
             Console.WriteLine("� Making API call...");
 
             // Get player statistics which includes league info
-            var player = await service.GetPlayerStatistics(playerID);
+            Player player = await service.GetPlayerStatistics(playerID);
 
             Console.WriteLine("\n✅ Player Information Retrieved:");
             Console.WriteLine($"📝 Name: {player.Name}");
@@ -73,7 +73,7 @@ public class HightlyFootballServiceTest
             Console.WriteLine($"🔍 Stack Trace: {ex.StackTrace}");
 
             // Check if API key is being loaded
-            var apiKey = configuration["API_FOOTBALL_KEY"];
+            string? apiKey = configuration["API_FOOTBALL_KEY"];
             if (string.IsNullOrEmpty(apiKey))
             {
                 Console.WriteLine("⚠️  API key not found in environment variables!");
