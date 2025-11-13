@@ -1,0 +1,69 @@
+using Backend.Services.Interfaces;
+using DevopsGroup1ProjectBackend.Models;
+using Microsoft.AspNetCore.Mvc;
+using Moq;
+using Xunit;
+
+namespace Backend.Tests.Unit.Services.ClubServices
+{
+    public class ClubDataServiceTests
+    {
+        private readonly string ClubId = "33";
+        private readonly string ClubName = "FC Barcelona";
+        private readonly string ClubLogo = "https://example.com/logo.png";
+        private Mock<IHightlyFootballService> CreateFootballServiceMock()
+        {
+            var footballServiceMock = new Mock<IHightlyFootballService>();
+            var clubInfo = new ClubInfo { clubID = ClubId, clubName = ClubName, clubLogo = ClubLogo };
+            // Mock GetClubIDByClubName to return club ID
+            footballServiceMock.Setup(service => service.GetClubIDByClubName(ClubName))
+                .ReturnsAsync(ClubId);
+
+            // Mock GetClubInfoById to return club info
+            footballServiceMock.Setup(service => service.GetClubInfoById(ClubId))
+                .ReturnsAsync(clubInfo);
+
+            return footballServiceMock;
+        }
+
+        [Fact]
+        public async Task TestGetClubInfo()
+        {
+            // Arrange
+            var footballServiceMock = CreateFootballServiceMock();
+            var clubDataService = new ClubInfoController(footballServiceMock.Object);
+
+            // Act
+            var result = await clubDataService.GetClubInfo(ClubName);
+            var okResult = Assert.IsType<OkObjectResult>(result);
+            var club = Assert.IsType<ClubInfo>(okResult.Value);
+
+            // Assert
+            Assert.NotNull(club);
+            Assert.Equal(ClubId, club.clubID);
+            Assert.Equal(ClubName, club.clubName);
+            Assert.Equal(ClubLogo, club.clubLogo);
+        }
+
+        [Fact]
+        public async Task TestGetClubInfoById()
+        {
+            // Arrange
+            var footballServiceMock = CreateFootballServiceMock();
+            var clubDataService = new ClubInfoController(footballServiceMock.Object);
+
+            // Act
+            var result = await clubDataService.GetClubInfoById(ClubId);
+            var okResult = Assert.IsType<OkObjectResult>(result);
+            var club = Assert.IsType<ClubInfo>(okResult.Value);
+
+            // Assert
+            Assert.NotNull(club);
+            Assert.Equal(ClubId, club.clubID);
+            Assert.Equal(ClubName, club.clubName);
+            Assert.Equal(ClubLogo, club.clubLogo);
+        }
+
+
+    }
+}

@@ -1,14 +1,18 @@
 using DevopsGroup1ProjectBackend.Models;
-using DevopsGroup1ProjectBackend.DTOs.Leauge;
-public class leaugeDTO
+using DevopsGroup1ProjectBackend.Models.League;
+
+namespace Backend.DTOLeague
 {
-    public async Task<League> MapToLeagueModle(Leauge apiResponse)
+    public class leaugeDTO
     {
-        return new League
+        public Task<League> MapToLeagueModle(League apiResponse)
         {
-            leagueID = apiResponse.id,
-            leagueName = apiResponse.name,
-            leagueLogo = apiResponse.logo
-        };
+            return Task.FromResult(new League
+            {
+                leagueID = apiResponse.leagueID,
+                leagueName = apiResponse.leagueName,
+                leagueLogo = apiResponse.leagueLogo
+            });
+        }
     }
 }

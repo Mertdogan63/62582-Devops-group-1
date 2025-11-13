@@ -2,7 +2,7 @@
 
 ## Football API Backend
 
-A .NET 9.0 backend service that provides comprehensive football player statistics, league information, and transfer history data using the Highlightly Football API.
+A .NET 8.0 backend service that provides comprehensive football player statistics, league information, and transfer history data using the Highlightly Football API.
 
 ## Features
 
@@ -40,7 +40,7 @@ A .NET 9.0 backend service that provides comprehensive football player statistic
 ## Getting Started
 
 ### Prerequisites
-- .NET 9.0 SDK
+- .NET 8.0 SDK
 - Highlightly Football API key
 
 ### Configuration
