@@ -1,12 +1,14 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Backend.Services.Interfaces;
 
 [ApiController]
 [Route("api")]
 public class ClubInfoController : ControllerBase
 {
-    private readonly HightlyFootballService _footballService;
-    public ClubInfoController(HightlyFootballService footballService)
+    private readonly IHightlyFootballService _footballService;
+
+    public ClubInfoController(IHightlyFootballService footballService)
     {
         _footballService = footballService;
     }

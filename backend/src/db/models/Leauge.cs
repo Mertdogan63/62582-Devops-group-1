@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 
-namespace DevopsGroup1ProjectBackend.DTOs.Leauge
+namespace DevopsGroup1ProjectBackend.DTOs.League
 {
-    public class Leauge
+    public class League
     {
         [JsonPropertyName("id")]
         public int id { get; set; }

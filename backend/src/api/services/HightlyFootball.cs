@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Collections.Concurrent;
 using DevopsGroup1ProjectBackend.Models;
+using DevopsGroup1ProjectBackend.Models.League;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
-using DevopsGroup1ProjectBackend.DTOs.Leauge;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
 using TransferDto = DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransfer;
 
@@ -172,7 +172,7 @@ public class HightlyFootballService
                         try
                         {
                             // Get full league info including ID and logo
-                            Leauge leagueInfo = await GetLeagueInfo(leagueName);
+                            League leagueInfo = await GetLeagueInfo(leagueName);
                             leaugeDTO leaugeDTO = new leaugeDTO();
                             player.League = await leaugeDTO.MapToLeagueModle(leagueInfo);
                         }
@@ -201,7 +201,7 @@ public class HightlyFootballService
         return player;
     }
 
-    public async Task<Leauge> GetLeagueInfo(string leagueName)
+    public async Task<League> GetLeagueInfo(string leagueName)
     {
         // Using football-highlights-api to get league info
         string url = $"https://{_url}/leagues?leagueName={leagueName}&limit=1";
@@ -216,13 +216,13 @@ public class HightlyFootballService
         string json = await response.Content.ReadAsStringAsync();
 
         // The API may return different shapes: an array, an object with a `response` or `data` array,
-        // or a plain object matching our `Leauge` DTO. System.Text.Json is case-sensitive by default
+        // or a plain object matching our `LeagueDto` DTO. System.Text.Json is case-sensitive by default
         // and will fail if the JSON shape doesn't match the target type exactly. To be robust, try
         // to detect common shapes and deserialize the first meaningful element.
 
         JsonSerializerOptions options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
-        Leauge? apiResponse = null;
+        League? apiResponse = null;
 
         
         using JsonDocument doc = JsonDocument.Parse(json);
@@ -244,7 +244,7 @@ public class HightlyFootballService
         }
 
         // Attempt to deserialize the selected element
-        apiResponse = JsonSerializer.Deserialize<Leauge>(source.GetRawText(), options);
+        apiResponse = JsonSerializer.Deserialize<League>(source.GetRawText(), options);
 
         if (apiResponse == null)
             throw new Exception("Unable to parse league information from API response.");
@@ -692,8 +692,8 @@ public class HightlyFootballService
     {
         try
         {
-            Leauge league = await GetLeagueInfo(leagueName);
-            return league.id.ToString();
+            League league = await GetLeagueInfo(leagueName);
+            return league.leagueID.ToString();
         }
         catch (Exception ex)
         {
@@ -701,15 +701,15 @@ public class HightlyFootballService
         }
     }
 
-    // Map Leauge DTO to LeagueInfo model
-    private League MapToLeagueModle(Leauge apiResponse)
+    // Map LeagueDto DTO to LeagueInfo model
+    private League MapToLeagueModle(League apiResponse)
     {
         int leagueId = 0;
 
         if (apiResponse != null)
         {
             // Try to parse the id whether it's a string or numeric value; fall back to 0 on failure
-            object idObj = apiResponse.id;
+            object idObj = apiResponse.leagueID;
             // First attempt direct parse from string representation
             if (!int.TryParse(idObj.ToString(), out leagueId))
             {
@@ -728,8 +728,8 @@ public class HightlyFootballService
         return new League
         {
             leagueID = leagueId,
-            leagueName = apiResponse?.name ?? string.Empty,
-            leagueLogo = apiResponse?.logo ?? string.Empty
+            leagueName = apiResponse?.leagueName ?? string.Empty,
+            leagueLogo = apiResponse?.leagueLogo ?? string.Empty
         };
     }
 

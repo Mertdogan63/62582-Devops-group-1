@@ -1,13 +1,14 @@
 using DevopsGroup1ProjectBackend.Models;
 using Microsoft.AspNetCore.Mvc;
+using Backend.Services.Interfaces;
 
 [ApiController]
 [Route("api")]
 public class PlayerStatsController : ControllerBase
 {
-    private readonly HightlyFootballService _footballService;
+    private readonly IHightlyFootballService _footballService;
     
-    public PlayerStatsController(HightlyFootballService footballService)
+    public PlayerStatsController(IHightlyFootballService footballService)
     {
         _footballService = footballService;
     }

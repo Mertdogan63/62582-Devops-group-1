@@ -1,4 +1,4 @@
-namespace DevopsGroup1ProjectBackend.Models
+namespace DevopsGroup1ProjectBackend.Models.League
 {
     public class League
     {
