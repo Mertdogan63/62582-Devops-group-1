@@ -50,12 +50,22 @@ builder.WebHost.ConfigureKestrel(options =>
         string? certificatePassword = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PASSWORD")
                                   ?? configuration["Kestrel:Certificates:Default:Password"];
 
-        if (string.IsNullOrEmpty(certificatePath) || string.IsNullOrEmpty(certificatePassword))
+        // Only use HTTPS if certificate is configured (optional for Docker/Production without certs)
+        if (!string.IsNullOrEmpty(certificatePath) && !string.IsNullOrEmpty(certificatePassword))
         {
-            throw new ArgumentNullException("Certificate path or password is not configured. Set KESTREL_CERTIFICATE_PATH and KESTREL_CERTIFICATE_PASSWORD environment variables.");
+            if (File.Exists(certificatePath))
+            {
+                listenOptions.UseHttps(certificatePath, certificatePassword);
+            }
+            else
+            {
+                Console.WriteLine($"⚠️  Certificate file not found at {certificatePath}. Running without HTTPS.");
+            }
         }
-
-        listenOptions.UseHttps(certificatePath, certificatePassword);
+        else
+        {
+            Console.WriteLine("ℹ️  No HTTPS certificate configured. Running HTTP only.");
+        }
     });
 });
 WebApplication app = builder.Build();
