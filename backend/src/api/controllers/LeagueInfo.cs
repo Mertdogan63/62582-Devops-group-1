@@ -15,7 +15,14 @@ public class LeagueInfoController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetLeagueInfo(int id)
     {
-        League leagueInfo = await _footballService.GetLeagueInfo(id);
-        return Ok(leagueInfo);
+        try
+        {
+            League leagueInfo = await _footballService.GetLeagueInfo(id);
+            return Ok(leagueInfo);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest($"Error fetching league info: {ex.Message}");
+        }
     }
 }

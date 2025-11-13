@@ -39,5 +39,22 @@ namespace Backend.Tests.Unit.Controllers
             Assert.Equal(LeagueId, league.leagueID);
             Assert.Equal(LeagueName, league.leagueName);
         }
+        [Fact]
+        public async Task GetLeagueInfo_ServiceThrowsException_ReturnsBadRequest()
+        {
+            // Arrange
+            var footballServiceMock = new Mock<IHightlyFootballService>();
+            footballServiceMock.Setup(service => service.GetLeagueInfo(It.IsAny<int>()))
+                .ThrowsAsync(new Exception("League not found"));
+
+            var controller = new LeagueInfoController(footballServiceMock.Object);
+
+            // Act
+            var result = await controller.GetLeagueInfo(9999);
+
+            // Assert
+            var badRequestResult = Assert.IsType<BadRequestObjectResult>(result);
+            Assert.Equal("Error fetching league info: League not found", badRequestResult.Value);
+        }
     }
 }
