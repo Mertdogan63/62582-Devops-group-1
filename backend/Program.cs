@@ -45,6 +45,9 @@ using HttpClient httpClient = new HttpClient();
 HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
 await test.TestPlayerStats();
 
+// Track whether HTTPS is enabled
+bool isHttpsEnabled = false;
+
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.ListenAnyIP(5000, listenOptions =>
@@ -61,10 +64,12 @@ builder.WebHost.ConfigureKestrel(options =>
             if (File.Exists(certificatePath))
             {
                 listenOptions.UseHttps(certificatePath, certificatePassword);
+                isHttpsEnabled = true;
+                Console.WriteLine("✅ HTTPS enabled with certificate.");
             }
             else
             {
-                Console.WriteLine($"⚠️  Certificate file not found at {certificatePath}. Running without HTTPS.");
+                Console.WriteLine($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
             }
         }
         else
@@ -96,7 +101,8 @@ app.UseAuthorization();
 app.MapControllers();
 
 Console.WriteLine("================================");
-Console.WriteLine("Backend server is running on https://localhost:5000");
+string protocol = isHttpsEnabled ? "https" : "http";
+Console.WriteLine($"Backend server is running on {protocol}://localhost:5000");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
 app.Run();
 Console.ReadKey();
