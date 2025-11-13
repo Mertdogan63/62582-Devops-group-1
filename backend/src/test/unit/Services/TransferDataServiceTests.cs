@@ -33,5 +33,31 @@ namespace Backend.Tests.Unit.Services.TransferServices
 
             return footballServiceMock;
         }
+
+        [Fact]
+        public async Task TestGetPlayerTransferHistory()
+        {
+            // Arrange
+            var footballServiceMock = CreateFootballServiceMock();
+            var playerStatsController = new PlayerStatsController(footballServiceMock.Object);
+
+            // Act
+            var result = await playerStatsController.GetPlayerTransferHistory(PlayerId);
+            var okResult = Assert.IsType<OkObjectResult>(result);
+            var transferHistory = Assert.IsType<TransferHistoryResponse>(okResult.Value);
+
+            // Assert
+            Assert.NotNull(transferHistory);
+            Assert.NotNull(transferHistory.Transfers);
+            Assert.Single(transferHistory.Transfers);
+            
+            var transfer = transferHistory.Transfers[0];
+            Assert.Equal(FromClub.clubName, transfer.FromClub.Name);
+            Assert.Equal(FromClub.clubLogo, transfer.FromClub.Logo);
+            Assert.Equal(ToClub.clubName, transfer.ToClub.Name);
+            Assert.Equal(ToClub.clubLogo, transfer.ToClub.Logo);
+            Assert.Equal(TransferDate, transfer.TransferDate);
+            Assert.Equal(TransferType, transfer.Type);
+        }
     }
 }
