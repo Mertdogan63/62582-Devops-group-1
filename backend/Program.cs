@@ -1,4 +1,7 @@
-﻿using DotNetEnv;
+﻿using backend.api.services.helper.Club;
+using backend.api.services.helper.FootballPlayer;
+using backend.api.services.helper.League;
+using DotNetEnv;
 using Microsoft.Extensions.Configuration;
 
 // Load environment variables from .env file (if present)
@@ -30,7 +33,9 @@ builder.Services.AddCors(options =>
 });
 
 // Add HttpClient to dependency injection
-builder.Services.AddHttpClient<HightlyFootballService>();
+builder.Services.AddHttpClient<ClubService>();
+builder.Services.AddHttpClient<FootballPlayerService>();
+builder.Services.AddHttpClient<LeagueService>();
 
 Console.WriteLine("🚀 Starting Football API Test...");
 Console.WriteLine("================================");

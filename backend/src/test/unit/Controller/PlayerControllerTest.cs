@@ -1,8 +1,12 @@
 using Moq;
 using Xunit;
-using DevopsGroup1ProjectBackend.Models;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Services.Interfaces;
+using backend.db.Models.Player;
+using backend.api.controllers.playerStats;
+using backend.db.Models.TransferHistoryResponse;
+using backend.db.Models.TransferWithClubLogos;
+using backend.db.Models.ClubDetails;
 
 namespace Backend.Tests.Unit.Controllers
 {
@@ -14,7 +18,7 @@ namespace Backend.Tests.Unit.Controllers
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
             var footballServiceMock = new Mock<IHightlyFootballService>();
-            var player = new Player { Id = PlayerId, Name = PlayerName };
+            var player = new PlayerModel { Id = PlayerId, Name = PlayerName };
 
             footballServiceMock.Setup(service => service.GetPlayerStats(PlayerId))
                 .ReturnsAsync(player);
@@ -40,7 +44,7 @@ namespace Backend.Tests.Unit.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var player = Assert.IsType<Player>(okResult.Value);
+            var player = Assert.IsType<PlayerModel>(okResult.Value);
             Assert.Equal(PlayerId, player.Id);
             Assert.Equal(PlayerName, player.Name);
         }
@@ -75,7 +79,7 @@ namespace Backend.Tests.Unit.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var player = Assert.IsType<Player>(okResult.Value);
+            var player = Assert.IsType<PlayerModel>(okResult.Value);
             Assert.Equal(PlayerId, player.Id);
             Assert.Equal(PlayerName, player.Name);
         }
@@ -91,7 +95,7 @@ namespace Backend.Tests.Unit.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var player = Assert.IsType<Player>(okResult.Value);
+            var player = Assert.IsType<PlayerModel>(okResult.Value);
             Assert.Equal(PlayerId, player.Id);
             Assert.Equal(PlayerName, player.Name);
         }
@@ -100,22 +104,22 @@ namespace Backend.Tests.Unit.Controllers
         {
             var footballServiceMock = new Mock<IHightlyFootballService>();
             footballServiceMock.Setup(service => service.GetPlayerTransferHistory(PlayerId))
-                .ReturnsAsync(new TransferHistoryResponse
+                .ReturnsAsync(new TransferHistoryResponseModel
                 {
                     PlayerId = PlayerId,
-                    Transfers = new List<TransferWithClubLogos>
+                    Transfers = new List<TransferWithClubLogosModel>
                     {
-                        new TransferWithClubLogos
+                        new TransferWithClubLogosModel
                         {
-                            FromClub = new ClubDetails { Name = "FC Barcelona" },
-                            ToClub = new ClubDetails { Name = "Paris Saint-Germain" },
+                            FromClub = new ClubDetailsModel { Name = "FC Barcelona" },
+                            ToClub = new ClubDetailsModel { Name = "Paris Saint-Germain" },
                             TransferDate = "2021-08-10"
                         }
                 }});
             var controller = new PlayerStatsController(footballServiceMock.Object);
             var result = await controller.GetPlayerTransferHistory(PlayerId);
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var transferHistory = Assert.IsType<TransferHistoryResponse>(okResult.Value);
+            var transferHistory = Assert.IsType<TransferHistoryResponseModel>(okResult.Value);
             Assert.Equal(PlayerId, transferHistory.PlayerId);
             Assert.Single(transferHistory.Transfers);
             Assert.Equal("FC Barcelona", transferHistory.Transfers[0].FromClub.Name);

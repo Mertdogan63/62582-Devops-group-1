@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace DevopsGroup1ProjectBackend.DTOs.Country
 {
-    public class Country
+    public class CountryAPIModel
     {
         [JsonPropertyName("code")]
         public string code { get; set; } = string.Empty;

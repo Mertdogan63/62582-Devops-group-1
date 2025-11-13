@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace DevopsGroup1ProjectBackend.DTOs.FootballPlayerCompetitionStatistics
 {
-    public class FootballPlayerCompetitionStatistics
+    public class FootballPlayerCompetitionStatisticsAPIModel
     {
         [JsonPropertyName("club")]
         public string Club { get; set; } = string.Empty;

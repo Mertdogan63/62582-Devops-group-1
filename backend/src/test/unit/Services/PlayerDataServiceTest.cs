@@ -1,5 +1,7 @@
+using backend.api.controllers.playerStats;
+using backend.db.Models.Club;
+using backend.db.Models.Player;
 using Backend.Services.Interfaces;
-using DevopsGroup1ProjectBackend.Models;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Xunit;
@@ -15,17 +17,17 @@ namespace Backend.Tests.Unit.Services.PlayerServices
         private readonly string Position = "Forward";
         private readonly int Age = 36;
         private readonly string Height = "1.70 m";
-        private readonly ClubInfo Club = new ClubInfo { clubName = "Paris Saint-Germain", clubLogo = "https://example.com/psg_logo.png" };
+        private readonly ClubModel Club = new ClubModel { clubName = "Paris Saint-Germain", clubLogo = "https://example.com/psg_logo.png" };
         
 
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
             var footballServiceMock = new Mock<IHightlyFootballService>();
-            var playerStats = new Player { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
+            var playerStats = new PlayerModel { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
                 Age = Age, Height = Height, Position = Position,
-                Club = new ClubInfo { clubName = ClubName }};
+                Club = new ClubModel { clubName = ClubName }};
             
-            var playerStatsWithLogo = new Player { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
+            var playerStatsWithLogo = new PlayerModel { Id = PlayerId, Name = PlayerName, Nationality = Nationality,
                 Age = Age, Height = Height, Position = Position,
                 Club = Club};
 
@@ -53,7 +55,7 @@ namespace Backend.Tests.Unit.Services.PlayerServices
             // Act
             var result = await playerDataService.GetPlayerStatistics(PlayerId);
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var playerStats = Assert.IsType<Player>(okResult.Value);
+            var playerStats = Assert.IsType<PlayerModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(playerStats);
@@ -75,7 +77,7 @@ namespace Backend.Tests.Unit.Services.PlayerServices
             // Act
             var result = await playerDataService.GetPlayerStats(PlayerId);
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var playerStats = Assert.IsType<Player>(okResult.Value);
+            var playerStats = Assert.IsType<PlayerModel>(okResult.Value);
             // Assert
             Assert.NotNull(playerStats);
             Assert.Equal(PlayerId, playerStats.Id);
@@ -96,7 +98,7 @@ namespace Backend.Tests.Unit.Services.PlayerServices
             // Act
             var result = await playerDataService.GetPlayerWithClubLogo(PlayerId);
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var playerStats = Assert.IsType<Player>(okResult.Value);
+            var playerStats = Assert.IsType<PlayerModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(playerStats);

@@ -1,5 +1,6 @@
+using backend.api.controllers.clubInfo;
+using backend.db.Models.Club;
 using Backend.Services.Interfaces;
-using DevopsGroup1ProjectBackend.Models;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Xunit;
@@ -14,7 +15,7 @@ namespace Backend.Tests.Unit.Services.ClubServices
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
             var footballServiceMock = new Mock<IHightlyFootballService>();
-            var clubInfo = new ClubInfo { clubID = ClubId, clubName = ClubName, clubLogo = ClubLogo };
+            var clubInfo = new ClubModel { clubID = ClubId, clubName = ClubName, clubLogo = ClubLogo };
             // Mock GetClubIDByClubName to return club ID
             footballServiceMock.Setup(service => service.GetClubIDByClubName(ClubName))
                 .ReturnsAsync(ClubId);
@@ -36,7 +37,7 @@ namespace Backend.Tests.Unit.Services.ClubServices
             // Act
             var result = await clubDataService.GetClubInfo(ClubName);
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var club = Assert.IsType<ClubInfo>(okResult.Value);
+            var club = Assert.IsType<ClubModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(club);
@@ -55,7 +56,7 @@ namespace Backend.Tests.Unit.Services.ClubServices
             // Act
             var result = await clubDataService.GetClubInfoById(ClubId);
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var club = Assert.IsType<ClubInfo>(okResult.Value);
+            var club = Assert.IsType<ClubModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(club);

@@ -1,12 +1,13 @@
 using System.Text.Json.Serialization;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerClub;
 using DevopsGroup1ProjectBackend.DTOs.PlayerPosition;
 
 namespace DevopsGroup1ProjectBackend.DTOs.FootballPlayerProfile
 {
-    public class FootballPlayerProfile
+    public class FootballPlayerProfileAPIModel
     {
         [JsonPropertyName("club")]
-        public FootballPlayerClub.FootballPlayerClub Club { get; set; } = new();
+        public FootballPlayerClubAPIModel Club { get; set; } = new();
         
         [JsonPropertyName("height")]
         public string Height { get; set; } = string.Empty;
@@ -21,7 +22,7 @@ namespace DevopsGroup1ProjectBackend.DTOs.FootballPlayerProfile
         public string Citizenship { get; set; } = string.Empty;
 
         [JsonPropertyName("position")]
-        public FootballPlayerPosition Position { get; set; } = new();
+        public FootballPlayerPositionAPIModel Position { get; set; } = new();
 
     }
 }

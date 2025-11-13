@@ -1,11 +1,12 @@
-using Backend.DTOPlayer;
+using backend.db.Models.Transfer;
+using Backend.api.mapping.player;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerClub;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerProfile;
 using DevopsGroup1ProjectBackend.DTOs.PlayerPosition;
 using Xunit;
-using TransferDTO = DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransfer;
-using ClubDTO = DevopsGroup1ProjectBackend.DTOs.FootballPlayerClub.FootballPlayerClub;
+
 
 namespace Backend.Tests.Unit.DTO
 {
@@ -67,7 +68,7 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Throw_Exception_When_ApiResponse_Is_Null()
         {
             // Arrange
-            FootballPlayer? nullPlayer = null;
+            FootballPlayerAPIModel? nullPlayer = null;
 
             // Act & Assert
             await Assert.ThrowsAsync<InvalidOperationException>(
@@ -80,9 +81,9 @@ namespace Backend.Tests.Unit.DTO
         {
             // Arrange
             var player = CreateTestFootballPlayer();
-            player.MarketValue = new List<FootballPlayerMarketValue>
+            player.MarketValue = new List<FootballPlayerMarketValueAPIModel>
             {
-                new FootballPlayerMarketValue 
+                new FootballPlayerMarketValueAPIModel
                 { 
                     Value = 50000000, // 50 million
                     Currency = "€" 
@@ -101,7 +102,7 @@ namespace Backend.Tests.Unit.DTO
         {
             // Arrange
             var player = CreateTestFootballPlayer();
-            player.MarketValue = new List<FootballPlayerMarketValue>(); // Empty list
+            player.MarketValue = new List<FootballPlayerMarketValueAPIModel>(); // Empty list
 
             // Act
             var result = await _playerDTO.MapToPlayerModel(player);
@@ -152,9 +153,9 @@ namespace Backend.Tests.Unit.DTO
         {
             // Arrange
             var player = CreateTestFootballPlayer();
-            player.Transfers = new List<TransferDTO>
+            player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>
             {
-                new TransferDTO
+                new DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel
                 {
                     From = "FC Barcelona",
                     To = "Paris Saint-Germain",
@@ -164,7 +165,7 @@ namespace Backend.Tests.Unit.DTO
                     MarketValue = "€80M",
                     TransferDate = "2021-08-10"
                 },
-                new TransferDTO
+                new DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel
                 {
                     From = "Paris Saint-Germain",
                     To = "Inter Miami",
@@ -191,9 +192,9 @@ namespace Backend.Tests.Unit.DTO
         {
             // Arrange
             var player = CreateTestFootballPlayer();
-            player.Transfers = new List<TransferDTO>
+            player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>
             {
-                new TransferDTO
+                new DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel
                 {
                     From = "FC Barcelona",
                     To = "Paris Saint-Germain",
@@ -214,9 +215,9 @@ namespace Backend.Tests.Unit.DTO
         {
             // Arrange
             var player = CreateTestFootballPlayer();
-            player.Transfers = new List<TransferDTO>
+            player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>
             {
-                new TransferDTO
+                new DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel
                 {
                     From = "FC Barcelona",
                     To = "Paris Saint-Germain",
@@ -237,7 +238,7 @@ namespace Backend.Tests.Unit.DTO
         {
             // Arrange
             var player = CreateTestFootballPlayer();
-            player.Transfers = new List<TransferDTO>();
+            player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>();
 
             // Act
             var result = await _playerDTO.MapToPlayerModel(player);
@@ -253,9 +254,9 @@ namespace Backend.Tests.Unit.DTO
         {
             // Arrange
             var player = CreateTestFootballPlayer();
-            player.MarketValue = new List<FootballPlayerMarketValue>
+            player.MarketValue = new List<FootballPlayerMarketValueAPIModel>
             {
-                new FootballPlayerMarketValue 
+                new FootballPlayerMarketValueAPIModel
                 { 
                     Value = 75500000, // 75.5 million
                     Currency = "$" 
@@ -270,30 +271,30 @@ namespace Backend.Tests.Unit.DTO
         }
 
         // Helper method to create a test FootballPlayer object
-        private FootballPlayer CreateTestFootballPlayer()
+        private FootballPlayerAPIModel CreateTestFootballPlayer()
         {
-            return new FootballPlayer
+            return new FootballPlayerAPIModel
             {
                 Id = 276,
                 Name = "Lionel Messi",
                 FullName = "Lionel Andrés Messi",
-                Profile = new FootballPlayerProfile
+                Profile = new FootballPlayerProfileAPIModel
                 {
                     BirthDate = "1987-06-24",
                     Height = "1.70 m",
                     Citizenship = "Argentina",
-                    Position = new FootballPlayerPosition { Main = "Forward" },
-                    Club = new ClubDTO { Current = "Inter Miami" }
+                    Position = new FootballPlayerPositionAPIModel { Main = "Forward" },
+                    Club = new FootballPlayerClubAPIModel { Current = "Inter Miami" }
                 },
-                MarketValue = new List<FootballPlayerMarketValue>
+                MarketValue = new List<FootballPlayerMarketValueAPIModel>
                 {
-                    new FootballPlayerMarketValue 
+                    new FootballPlayerMarketValueAPIModel
                     { 
                         Value = 35000000,
                         Currency = "€" 
                     }
                 },
-                Transfers = new List<TransferDTO>()
+                Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>()
             };
         }
     }

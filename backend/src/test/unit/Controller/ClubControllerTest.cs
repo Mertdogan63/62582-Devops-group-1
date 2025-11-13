@@ -1,8 +1,9 @@
 using Moq;
 using Xunit;
-using DevopsGroup1ProjectBackend.Models;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Services.Interfaces;
+using backend.db.Models.Club;
+using backend.api.controllers.clubInfo;
 
 namespace Backend.Tests.Unit.Controllers
 {
@@ -14,7 +15,7 @@ namespace Backend.Tests.Unit.Controllers
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
             var footballServiceMock = new Mock<IHightlyFootballService>();
-            var clubInfo = new ClubInfo { clubID = ClubId, clubName = ClubName };
+            var clubInfo = new ClubModel { clubID = ClubId, clubName = ClubName };
 
             // Mock GetClubIDByClubName to return club ID
             footballServiceMock.Setup(service => service.GetClubIDByClubName(ClubName))
@@ -39,7 +40,7 @@ namespace Backend.Tests.Unit.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var club = Assert.IsType<ClubInfo>(okResult.Value);
+            var club = Assert.IsType<ClubModel>(okResult.Value);
             Assert.Equal(ClubId, club.clubID);
             Assert.Equal(ClubName, club.clubName);
         }
@@ -49,7 +50,7 @@ namespace Backend.Tests.Unit.Controllers
         {
             // Arrange
             var footballServiceMock = new Mock<IHightlyFootballService>();
-            var clubInfo = new ClubInfo { clubID = ClubId, clubName = ClubName };
+            var clubInfo = new ClubModel { clubID = ClubId, clubName = ClubName };
             
             footballServiceMock.Setup(service => service.GetClubInfoById(ClubId))
                 .ReturnsAsync(clubInfo);
@@ -61,7 +62,7 @@ namespace Backend.Tests.Unit.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var club = Assert.IsType<ClubInfo>(okResult.Value);
+            var club = Assert.IsType<ClubModel>(okResult.Value);
             Assert.Equal(ClubId, club.clubID);
             Assert.Equal(ClubName, club.clubName);
         }

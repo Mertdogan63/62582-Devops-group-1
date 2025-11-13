@@ -1,12 +1,16 @@
 using System.ComponentModel.DataAnnotations;
-using LeagueInfo = DevopsGroup1ProjectBackend.Models.League.League;
+using backend.api.controllers.clubInfo;
+using backend.db.Models.Club;
+using backend.db.Models.League;
+using backend.db.Models.Transfer;
 
-namespace DevopsGroup1ProjectBackend.Models
+
+namespace backend.db.Models.Player
 {
     /// <summary>
     /// Represents a football player with their profile and transfer information
     /// </summary>
-    public class Player
+    public class PlayerModel
     {
         [Key]
         public int Id { get; set; }
@@ -18,11 +22,9 @@ namespace DevopsGroup1ProjectBackend.Models
         public string Nationality { get; set; } = string.Empty;
         public string MarketValue { get; set; } = string.Empty;
         public string Position { get; set; } = string.Empty;
-        public ClubInfo Club { get; set; } = new();
-        public LeagueInfo League { get; set; } = new();
-        
-        // Transfer Information
-        public List<Transfer> Transfers { get; set; } = new List<Transfer>();
-        public Transfer? LatestTransfer { get; set; }
+        public ClubModel Club { get; set; } = new();
+        public LeagueModel League { get; set; } = new();
+        public List<TransferModel> Transfers { get; set; } = new List<TransferModel>();
+        public TransferModel? LatestTransfer { get; set; }
     }
 }
