@@ -20,7 +20,7 @@ FROM build AS publish
 RUN dotnet publish -c Release -o /app/publish
 
 # Use the official .NET 8 runtime image for running
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
 WORKDIR /app
 
 # Copy the published application
