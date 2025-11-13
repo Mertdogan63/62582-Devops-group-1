@@ -58,7 +58,7 @@ public class PlayerStatsController : ControllerBase
     {
         try
         {
-            var transferHistory = await _footballService.GetPlayerTransferHistory(id);
+            TransferHistoryResponse transferHistory = await _footballService.GetPlayerTransferHistory(id);
             return Ok(transferHistory);
         }
         catch (Exception ex)

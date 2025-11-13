@@ -1,14 +1,20 @@
 using System.Text.Json;
+using System.Collections.Concurrent;
 using DevopsGroup1ProjectBackend.Models;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.Leauge;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
+using TransferDto = DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransfer;
 
 public class HightlyFootballService
 {
     private readonly HttpClient _httpClient;
     private readonly string _apiKey;
     private readonly string _url;
+
+    // Cache for club logos to avoid repeated API calls for the same clubs
+    private readonly ConcurrentDictionary<string, ClubInfo> _clubCache = new();
 
     public HightlyFootballService(HttpClient httpClient, IConfiguration config)
     {
@@ -43,7 +49,7 @@ public class HightlyFootballService
         string json = await response.Content.ReadAsStringAsync();
 
         // Parse the JSON array response
-        FootballPlayer[] apiResponse = JsonSerializer.Deserialize<FootballPlayer[]>(json);
+        FootballPlayer[]? apiResponse = JsonSerializer.Deserialize<FootballPlayer[]>(json);
 
         if (apiResponse == null || apiResponse.Length == 0)
             throw new Exception("No player data found");
@@ -154,7 +160,7 @@ public class HightlyFootballService
             
             try
             {
-                FootballPlayerStatistics[] statsResponse = JsonSerializer.Deserialize<FootballPlayerStatistics[]>(json);
+                FootballPlayerStatistics[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatistics[]>(json);
                 
                 if (statsResponse != null && statsResponse.Length > 0 && statsResponse[0].PerCompetition.Count > 0)
                 {
@@ -253,13 +259,13 @@ public class HightlyFootballService
     public async Task<ClubInfo> GetClubInfo(string clubName)
     {
         // Check cache first
-        if (_clubCache.TryGetValue(clubName, out var cachedClub))
+        if (_clubCache.TryGetValue(clubName, out ClubInfo? cachedClub))
         {
             return cachedClub;
         }
 
         // Fetch from API
-        var clubInfo = await FetchClubInfoFromApi(clubName);
+        ClubInfo clubInfo = await FetchClubInfoFromApi(clubName);
         
         // Cache the result
         _clubCache.TryAdd(clubName, clubInfo);
@@ -273,7 +279,7 @@ public class HightlyFootballService
     private async Task<ClubInfo> FetchClubInfoFromApi(string clubName)
     {
         // Get name variations to try
-        var namesToTry = GetClubNameVariations(clubName);
+        List<string> namesToTry = GetClubNameVariations(clubName);
         
         // If no names to try (youth/reserve team), return early
         if (namesToTry.Count == 0)
@@ -281,11 +287,11 @@ public class HightlyFootballService
             return new ClubInfo { clubName = clubName };
         }
         
-        foreach (var nameVariant in namesToTry)
+        foreach (string nameVariant in namesToTry)
         {
             try
             {
-                var url = $"https://{_url}/teams?name={Uri.EscapeDataString(nameVariant)}&limit=5";
+                string url = $"https://{_url}/teams?name={Uri.EscapeDataString(nameVariant)}&limit=5";
 
                 HttpRequestMessage request = SetRequestMessageHeader(HttpMethod.Get, url);
                 HttpResponseMessage response = await _httpClient.SendAsync(request);
@@ -306,11 +312,11 @@ public class HightlyFootballService
                         && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
                     {
                         // Try to find best match from results
-                        foreach (var item in data.EnumerateArray())
+                        foreach (JsonElement item in data.EnumerateArray())
                         {
-                            if (item.TryGetProperty("name", out var teamNameProp))
+                            if (item.TryGetProperty("name", out JsonElement teamNameProp))
                             {
-                                var teamName = teamNameProp.GetString() ?? "";
+                                string teamName = teamNameProp.GetString() ?? "";
                                 // Check for exact or close match
                                 if (teamName.Equals(nameVariant, StringComparison.OrdinalIgnoreCase) ||
                                     teamName.Contains(clubName, StringComparison.OrdinalIgnoreCase) ||
@@ -339,18 +345,18 @@ public class HightlyFootballService
 
                     if (matchedTeam.HasValue)
                     {
-                        var club = new ClubInfo { clubName = clubName };
-                        var source = matchedTeam.Value;
+                        ClubInfo club = new ClubInfo { clubName = clubName };
+                        JsonElement source = matchedTeam.Value;
 
                         if (source.ValueKind == JsonValueKind.Object)
                         {
-                            if (source.TryGetProperty("id", out var idProp)) 
+                            if (source.TryGetProperty("id", out JsonElement idProp)) 
                                 club.clubID = idProp.ValueKind == JsonValueKind.String ? idProp.GetString() ?? club.clubID : idProp.ToString();
-                            if (source.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String) 
+                            if (source.TryGetProperty("name", out JsonElement nameProp) && nameProp.ValueKind == JsonValueKind.String) 
                                 club.clubName = nameProp.GetString() ?? club.clubName;
-                            if (source.TryGetProperty("logo", out var logoProp) && logoProp.ValueKind == JsonValueKind.String) 
+                            if (source.TryGetProperty("logo", out JsonElement logoProp) && logoProp.ValueKind == JsonValueKind.String) 
                                 club.clubLogo = logoProp.GetString() ?? club.clubLogo;
-                            if (source.TryGetProperty("logoUrl", out var logoUrlProp) && logoUrlProp.ValueKind == JsonValueKind.String) 
+                            if (source.TryGetProperty("logoUrl", out JsonElement logoUrlProp) && logoUrlProp.ValueKind == JsonValueKind.String) 
                                 club.clubLogo = logoUrlProp.GetString() ?? club.clubLogo;
                         }
 
@@ -377,7 +383,7 @@ public class HightlyFootballService
         }
 
         // If all attempts failed, return club with just the name and cache it
-        var emptyClub = new ClubInfo { clubName = clubName };
+        ClubInfo emptyClub = new ClubInfo { clubName = clubName };
         _clubCache.TryAdd(clubName, emptyClub); // Cache the empty result too to avoid repeated lookups
         return emptyClub;
     }
@@ -387,7 +393,7 @@ public class HightlyFootballService
     /// </summary>
     private List<string> GetClubNameVariations(string clubName)
     {
-        var namesToTry = new List<string> { clubName };
+        List<string> namesToTry = new List<string> { clubName };
         
         // Check for youth teams and B teams early - don't fetch logos for these
         if (IsYouthOrReserveTeam(clubName))
@@ -396,7 +402,7 @@ public class HightlyFootballService
         }
         
         // Add common variations based on club name
-        var clubNameLower = clubName.ToLower();
+        string clubNameLower = clubName.ToLower();
         
         if (clubNameLower == "inter")
         {
@@ -447,7 +453,7 @@ public class HightlyFootballService
     /// </summary>
     private bool IsYouthOrReserveTeam(string clubName)
     {
-        var lowerName = clubName.ToLower();
+        string lowerName = clubName.ToLower();
         return lowerName.Contains(" b") || 
                lowerName.Contains("u17") || 
                lowerName.Contains("u19") || 
@@ -635,27 +641,27 @@ public class HightlyFootballService
         return age;
     }
 
-    private Player MapToPlayerModel(PlayerApiResponse? apiResponse)
+    private Player MapToPlayerModel( FootballPlayer? apiResponse)
     {
         if (apiResponse == null)
         {
             throw new InvalidOperationException("Invalid API response: Player data is null");
         }
 
-        var stringOfBrithDate = apiResponse.Profile.BirthDate;
+         string stringOfBrithDate = apiResponse.Profile.BirthDate;
 
         // Calculate age from birth date
-        var age = CaculateAge(stringOfBrithDate);
+        int age = CaculateAge(stringOfBrithDate);
         
 
         // Get current market value (most recent entry)
-        var currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
-        var marketValueString = currentMarketValue != null
+        FootballPlayerMarketValue? currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
+        string marketValueString = currentMarketValue != null
             ? $"{currentMarketValue.Currency}{currentMarketValue.Value / 1000000.0:F1}M"
             : "N/A";
 
         // Map transfers
-        var transfers = apiResponse.Transfers.Select(t => new Transfer
+        List<Transfer> transfers = apiResponse.Transfers.Select(t => new Transfer
         {
             To = t.To,
             Fee = t.Fee ?? "Free",
@@ -686,7 +692,7 @@ public class HightlyFootballService
     {
         try
         {
-            var league = await GetLeagueInfo(leagueName);
+            Leauge league = await GetLeagueInfo(leagueName);
             return league.id.ToString();
         }
         catch (Exception ex)
@@ -703,7 +709,7 @@ public class HightlyFootballService
         if (apiResponse != null)
         {
             // Try to parse the id whether it's a string or numeric value; fall back to 0 on failure
-            var idObj = apiResponse.id;
+            object idObj = apiResponse.id;
             // First attempt direct parse from string representation
             if (!int.TryParse(idObj.ToString(), out leagueId))
             {
@@ -722,8 +728,8 @@ public class HightlyFootballService
         return new League
         {
             leagueID = leagueId,
-            leagueName = apiResponse?.name,
-            leagueLogo = apiResponse?.logo
+            leagueName = apiResponse?.name ?? string.Empty,
+            leagueLogo = apiResponse?.logo ?? string.Empty
         };
     }
 
@@ -734,13 +740,13 @@ public class HightlyFootballService
     public async Task<TransferHistoryResponse> GetPlayerTransferHistory(int playerId)
     {
         // Fetch player data
-        var playerData = await FetchPlayerData(playerId);
+        FootballPlayer playerData = await FetchPlayerData(playerId);
 
         // Filter and sort transfers
-        var validTransfers = FilterValidTransfers(playerData.Transfers);
+        List<TransferDto> validTransfers = FilterValidTransfers(playerData.Transfers);
 
         // Create response with enriched transfer data
-        var transferHistory = new TransferHistoryResponse
+        TransferHistoryResponse transferHistory = new TransferHistoryResponse
         {
             PlayerId = playerData.Id,
             PlayerName = playerData.Name,
@@ -748,9 +754,9 @@ public class HightlyFootballService
         };
 
         // Enrich each transfer with club logos
-        foreach (var transfer in validTransfers)
+        foreach (TransferDto transfer in validTransfers)
         {
-            var enrichedTransfer = await EnrichTransferWithClubLogos(transfer);
+            TransferWithClubLogos enrichedTransfer = await EnrichTransferWithClubLogos(transfer);
             transferHistory.Transfers.Add(enrichedTransfer);
         }
 
@@ -760,17 +766,17 @@ public class HightlyFootballService
     /// <summary>
     /// Fetches player data from API
     /// </summary>
-    private async Task<PlayerApiResponse> FetchPlayerData(int playerId)
+    private async Task<FootballPlayer> FetchPlayerData(int playerId)
     {
-        var url = $"https://{_url}/players/{playerId}";
-        var request = SetRequestMessageHeader(HttpMethod.Get, url);
-        var response = await _httpClient.SendAsync(request);
+        string url = $"https://{_url}/players/{playerId}";
+        HttpRequestMessage request = SetRequestMessageHeader(HttpMethod.Get, url);
+        HttpResponseMessage response = await _httpClient.SendAsync(request);
 
         if (!response.IsSuccessStatusCode)
             throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
 
-        var json = await response.Content.ReadAsStringAsync();
-        var apiResponse = JsonSerializer.Deserialize<PlayerApiResponse[]>(json);
+        string json = await response.Content.ReadAsStringAsync();
+        FootballPlayer[]? apiResponse = JsonSerializer.Deserialize<FootballPlayer[]>(json);
 
         if (apiResponse == null || apiResponse.Length == 0)
             throw new Exception("No player data found");
@@ -805,7 +811,7 @@ public class HightlyFootballService
     /// </summary>
     private async Task<TransferWithClubLogos> EnrichTransferWithClubLogos(TransferDto transfer)
     {
-        var enrichedTransfer = new TransferWithClubLogos
+        TransferWithClubLogos enrichedTransfer = new TransferWithClubLogos
         {
             Season = transfer.Season,
             TransferDate = transfer.TransferDate,
@@ -817,15 +823,15 @@ public class HightlyFootballService
         };
 
         // Fetch club logos in parallel for better performance
-        var fromClubTask = GetClubInfo(transfer.From);
-        var toClubTask = GetClubInfo(transfer.To);
+        Task<ClubInfo> fromClubTask = GetClubInfo(transfer.From);
+        Task<ClubInfo> toClubTask = GetClubInfo(transfer.To);
 
         await Task.WhenAll(fromClubTask, toClubTask);
 
         // Set "From" club details
         try
         {
-            var fromClubInfo = await fromClubTask;
+            ClubInfo fromClubInfo = await fromClubTask;
             enrichedTransfer.FromClub.Logo = fromClubInfo.clubLogo;
             enrichedTransfer.FromClub.Id = fromClubInfo.clubID;
         }
@@ -837,7 +843,7 @@ public class HightlyFootballService
         // Set "To" club details
         try
         {
-            var toClubInfo = await toClubTask;
+            ClubInfo toClubInfo = await toClubTask;
             enrichedTransfer.ToClub.Logo = toClubInfo.clubLogo;
             enrichedTransfer.ToClub.Id = toClubInfo.clubID;
         }
