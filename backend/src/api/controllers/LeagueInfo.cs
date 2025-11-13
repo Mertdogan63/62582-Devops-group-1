@@ -1,4 +1,4 @@
-using DevopsGroup1ProjectBackend.DTOs;
+using DevopsGroup1ProjectBackend.DTOs.Leauge;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]

@@ -1,5 +1,3 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace DevopsGroup1ProjectBackend.Models
 {
     public class League

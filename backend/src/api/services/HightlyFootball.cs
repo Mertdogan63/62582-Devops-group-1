@@ -1,7 +1,8 @@
 using System.Text.Json;
 using DevopsGroup1ProjectBackend.Models;
-using DevopsGroup1ProjectBackend.DTOs;
-using Sprache;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
+using DevopsGroup1ProjectBackend.DTOs.Leauge;
 
 public class HightlyFootballService
 {
@@ -42,7 +43,7 @@ public class HightlyFootballService
         string json = await response.Content.ReadAsStringAsync();
 
         // Parse the JSON array response
-        PlayerApiResponse[] apiResponse = JsonSerializer.Deserialize<PlayerApiResponse[]>(json);
+        FootballPlayer[] apiResponse = JsonSerializer.Deserialize<FootballPlayer[]>(json);
 
         if (apiResponse == null || apiResponse.Length == 0)
             throw new Exception("No player data found");
@@ -153,7 +154,7 @@ public class HightlyFootballService
             
             try
             {
-                PlayerStatisticsResponse[] statsResponse = JsonSerializer.Deserialize<PlayerStatisticsResponse[]>(json);
+                FootballPlayerStatistics[] statsResponse = JsonSerializer.Deserialize<FootballPlayerStatistics[]>(json);
                 
                 if (statsResponse != null && statsResponse.Length > 0 && statsResponse[0].PerCompetition.Count > 0)
                 {
