@@ -26,3 +26,5 @@ backend/obj/project.assets.json
 backend/obj/project.nuget.cache
 
 backend/HTTPS-SETUP.md
+
+/TestResults/

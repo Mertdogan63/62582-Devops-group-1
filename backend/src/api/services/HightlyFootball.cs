@@ -6,7 +6,8 @@ using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
 using TransferDto = DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransfer;
-
+using Backend.DTOLeague;
+using Backend.DTOPlayer;
 public class HightlyFootballService
 {
     private readonly HttpClient _httpClient;
@@ -54,8 +55,8 @@ public class HightlyFootballService
         if (apiResponse == null || apiResponse.Length == 0)
             throw new Exception("No player data found");
 
-        playerDTO playerDTO = new playerDTO();
-        Player player = await playerDTO.MapToPlayerModel(apiResponse[0]);
+        playerDTO mapper = new playerDTO();
+        Player player = await mapper.MapToPlayerModel(apiResponse[0]);
 
         // Try to enrich player with club logo by resolving club id and fetching club info
         if (!string.IsNullOrEmpty(player.Club.clubName))
@@ -173,8 +174,8 @@ public class HightlyFootballService
                         {
                             // Get full league info including ID and logo
                             League leagueInfo = await GetLeagueInfo(leagueName);
-                            leaugeDTO leaugeDTO = new leaugeDTO();
-                            player.League = await leaugeDTO.MapToLeagueModle(leagueInfo);
+                            leaugeDTO mapper = new leaugeDTO();
+                            player.League = await mapper.MapToLeagueModle(leagueInfo);
                         }
                         catch (Exception ex)
                         {
