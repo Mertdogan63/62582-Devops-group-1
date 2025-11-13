@@ -1,9 +1,6 @@
 using System.Text.Json;
 using DevopsGroup1ProjectBackend.Models;
-using DevopsGroup1ProjectBackend.DTOs;
-using Sprache;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
-using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatisticsProfile;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.Leauge;
 
