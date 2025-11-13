@@ -1,28 +1,33 @@
-using DevopsGroup1ProjectBackend.Models.League;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Services.Interfaces;
+using backend.db.Models.League;
 
-[ApiController]
-[Route("api")]
-public class LeagueInfoController : ControllerBase
-{
-    private readonly IHightlyFootballService _footballService;
-    public LeagueInfoController(IHightlyFootballService footballService)
-    {
-        _footballService = footballService;
-    }
 
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetLeagueInfo(int id)
+
+namespace backend.api.controllers.leagueInfo
+{    
+    [ApiController]
+    [Route("api")]
+    public class LeagueInfoController : ControllerBase
     {
-        try
+        private readonly IHightlyFootballService _footballService;
+        public LeagueInfoController(IHightlyFootballService footballService)
         {
-            League leagueInfo = await _footballService.GetLeagueInfo(id);
-            return Ok(leagueInfo);
+            _footballService = footballService;
         }
-        catch (Exception ex)
+
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetLeagueInfo(int id)
         {
-            return BadRequest($"Error fetching league info: {ex.Message}");
+            try
+            {
+                LeagueModel leagueInfo = await _footballService.GetLeagueInfo(id);
+                return Ok(leagueInfo);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Error fetching league info: {ex.Message}");
+            }
         }
     }
 }

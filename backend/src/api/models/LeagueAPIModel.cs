@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
+using DevopsGroup1ProjectBackend.DTOs.Country;
+using DevopsGroup1ProjectBackend.DTOs.Seasons;
 
 namespace DevopsGroup1ProjectBackend.DTOs.League
 {
-    public class League
+    public class LeagueAPIModel
     {
         [JsonPropertyName("id")]
         public int id { get; set; }
@@ -15,10 +17,10 @@ namespace DevopsGroup1ProjectBackend.DTOs.League
 
 
         [JsonPropertyName("seasons")]
-        public Seasons.Seasons[] seasons { get; set; } = new Seasons.Seasons[] { };
+        public SeasonsAPIModel[] seasons { get; set; } = new SeasonsAPIModel[] { };
 
         [JsonPropertyName("country")]
-        public Country.Country country { get; set; } = new Country.Country();
+        public CountryAPIModel country { get; set; } = new CountryAPIModel();
 
     }
 }

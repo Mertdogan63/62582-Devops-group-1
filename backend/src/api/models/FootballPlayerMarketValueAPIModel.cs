@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue
 {
-    public class FootballPlayerMarketValue
+    public class FootballPlayerMarketValueAPIModel
     {
         [JsonPropertyName("age")]
         public int Age { get; set; }

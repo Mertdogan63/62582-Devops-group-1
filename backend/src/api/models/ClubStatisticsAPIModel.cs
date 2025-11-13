@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 
-namespace DevopsGroup1ProjectBackend.DTOs.ClubStatistics
+namespace backend
 {
-    public class ClubStatistics
+    public class ClubStatisticsAPIModel
     {
         [JsonPropertyName("club")]
         public string Club { get; set; } = string.Empty;

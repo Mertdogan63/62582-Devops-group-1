@@ -1,6 +1,6 @@
-namespace DevopsGroup1ProjectBackend.Models.League
+namespace backend.db.Models.League
 {
-    public class League
+    public class LeagueModel
     {
         public int leagueID { get; set; } = 0;
         public string leagueName { get; set; } = string.Empty;

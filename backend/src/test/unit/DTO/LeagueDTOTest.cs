@@ -1,6 +1,7 @@
+using backend.db.Models.League;
+using Backend.api.mapping.league;
+using DevopsGroup1ProjectBackend.DTOs.League;
 using Xunit;
-using Backend.DTOLeague;
-using DevopsGroup1ProjectBackend.Models.League;
 
 namespace Backend.Tests.Unit.DTO
 {
@@ -16,21 +17,21 @@ namespace Backend.Tests.Unit.DTO
         public async Task TestMapToLeagueModel()
         {
             // Arrange
-            var apiResponse = new League
+            LeagueAPIModel apiResponse = new LeagueAPIModel
             {
-                leagueID = 39,
-                leagueName = "Premier League",
-                leagueLogo = "https://example.com/logo.png"
+                id = 39,
+                name = "Premier League",
+                logo = "https://example.com/logo.png"
             };
 
             // Act
-            var result = await _leagueDTO.MapToLeagueModle(apiResponse);
+            LeagueModel result = await _leagueDTO.MapToLeagueModle(apiResponse);
 
             // Assert
             Assert.NotNull(result);
-            Assert.Equal(apiResponse.leagueID, result.leagueID);
-            Assert.Equal(apiResponse.leagueName, result.leagueName);
-            Assert.Equal(apiResponse.leagueLogo, result.leagueLogo);
+            Assert.Equal(apiResponse.id, result.leagueID);
+            Assert.Equal(apiResponse.name, result.leagueName);
+            Assert.Equal(apiResponse.logo, result.leagueLogo);
         }
     }
 }

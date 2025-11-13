@@ -1,5 +1,4 @@
-
-using DevopsGroup1ProjectBackend.Models;
+using backend.db.Models.Player;
 
 public class HightlyFootballServiceTest
 {
@@ -37,7 +36,7 @@ public class HightlyFootballServiceTest
             Console.WriteLine("� Making API call...");
 
             // Get player statistics which includes league info
-            Player player = await service.GetPlayerStatistics(playerID);
+            PlayerModel player = await service.GetPlayerStatistics(playerID);
 
             Console.WriteLine("\n✅ Player Information Retrieved:");
             Console.WriteLine($"📝 Name: {player.Name}");

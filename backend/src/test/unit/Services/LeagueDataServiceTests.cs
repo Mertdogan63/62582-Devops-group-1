@@ -1,5 +1,6 @@
+using backend.api.controllers.leagueInfo;
+using backend.db.Models.League;
 using Backend.Services.Interfaces;
-using DevopsGroup1ProjectBackend.Models.League;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Xunit;
@@ -15,7 +16,7 @@ namespace Backend.Tests.Unit.Services.LeagueServices
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
             var footballServiceMock = new Mock<IHightlyFootballService>();
-            var leagueInfo = new League { leagueID = LeagueId, leagueName = LeagueName, leagueLogo = Logo };
+            var leagueInfo = new LeagueModel { leagueID = LeagueId, leagueName = LeagueName, leagueLogo = Logo };
 
             // Mock GetLeagueInfo to return league ID
             footballServiceMock.Setup(service => service.GetLeagueInfo(LeagueId))
@@ -32,7 +33,7 @@ namespace Backend.Tests.Unit.Services.LeagueServices
             // Act
             var result = await leagueDataService.GetLeagueInfo(LeagueId);
             var okResult = Assert.IsType<OkObjectResult>(result);
-            var league = Assert.IsType<League>(okResult.Value);
+            var league = Assert.IsType<LeagueModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(league);

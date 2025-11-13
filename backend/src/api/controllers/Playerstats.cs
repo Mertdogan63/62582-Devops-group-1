@@ -1,70 +1,76 @@
-using DevopsGroup1ProjectBackend.Models;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Services.Interfaces;
+using backend.db.Models.Player;
+using backend.db.Models.TransferHistoryResponse;
 
-[ApiController]
-[Route("api")]
-public class PlayerStatsController : ControllerBase
+
+
+namespace backend.api.controllers.playerStats
 {
-    private readonly IHightlyFootballService _footballService;
-    
-    public PlayerStatsController(IHightlyFootballService footballService)
+    [ApiController]
+    [Route("api")]
+    public class PlayerStatsController : ControllerBase
     {
-        _footballService = footballService;
-    }
+        private readonly IHightlyFootballService _footballService;
+        
+        public PlayerStatsController(IHightlyFootballService footballService)
+        {
+            _footballService = footballService;
+        }
 
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetPlayerStats(int id)
-    {
-        try
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetPlayerStats(int id)
         {
-            Player player = await _footballService.GetPlayerStats(id);
-            return Ok(player);
+            try
+            {
+                PlayerModel player = await _footballService.GetPlayerStats(id);
+                return Ok(player);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Error fetching player: {ex.Message}");
+            }
         }
-        catch (Exception ex)
-        {
-            return BadRequest($"Error fetching player: {ex.Message}");
-        }
-    }
 
-    [HttpGet("{id}/with-logo")]
-    public async Task<IActionResult> GetPlayerWithClubLogo(int id)
-    {
-        try
+        [HttpGet("{id}/with-logo")]
+        public async Task<IActionResult> GetPlayerWithClubLogo(int id)
         {
-            Player player = await _footballService.GetPlayerWithClubLogo(id);
-            return Ok(player);
+            try
+            {
+                PlayerModel player = await _footballService.GetPlayerWithClubLogo(id);
+                return Ok(player);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Error fetching player with club logo: {ex.Message}");
+            }
         }
-        catch (Exception ex)
+        [HttpGet("{id}/statistics")]
+        public async Task<IActionResult> GetPlayerStatistics(int id)
         {
-            return BadRequest($"Error fetching player with club logo: {ex.Message}");
+            try
+            {
+                PlayerModel player = await _footballService.GetPlayerStatistics(id);
+                return Ok(player);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Error fetching player statistics: {ex.Message}");
+            }
         }
-    }
-    [HttpGet("{id}/statistics")]
-    public async Task<IActionResult> GetPlayerStatistics(int id)
-    {
-        try
-        {
-            Player player = await _footballService.GetPlayerStatistics(id);
-            return Ok(player);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest($"Error fetching player statistics: {ex.Message}");
-        }
-    }
 
-    [HttpGet("{id}/transfer-history")]
-    public async Task<IActionResult> GetPlayerTransferHistory(int id)
-    {
-        try
+        [HttpGet("{id}/transfer-history")]
+        public async Task<IActionResult> GetPlayerTransferHistory(int id)
         {
-            TransferHistoryResponse transferHistory = await _footballService.GetPlayerTransferHistory(id);
-            return Ok(transferHistory);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest($"Error fetching player transfer history: {ex.Message}");
+            try
+            {
+                TransferHistoryResponseModel transferHistory = await _footballService.GetPlayerTransferHistory(id);
+                return Ok(transferHistory);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Error fetching player transfer history: {ex.Message}");
+            }
         }
     }
 }

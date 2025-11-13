@@ -1,13 +1,16 @@
 using System.Globalization;
-using DevopsGroup1ProjectBackend.Models;
+using backend.db.Models.Club;
+using backend.db.Models.Player;
+using backend.db.Models.Transfer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
 
-namespace Backend.DTOPlayer
+
+namespace Backend.api.mapping.player
 {
     public class playerDTO
     {
-        public Task<Player> MapToPlayerModel(FootballPlayer? apiResponse)
+        public Task<PlayerModel> MapToPlayerModel(FootballPlayerAPIModel? apiResponse)
         {
             if (apiResponse == null)
             {
@@ -18,13 +21,13 @@ namespace Backend.DTOPlayer
             int age = CaculateAge(apiResponse.Profile.BirthDate);
 
             // Get current market value (most recent entry)
-            FootballPlayerMarketValue? currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
+            FootballPlayerMarketValueAPIModel? currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
             string marketValueString = currentMarketValue != null
                 ? $"{currentMarketValue.Currency}{(currentMarketValue.Value / 1000000.0).ToString("F1", CultureInfo.InvariantCulture)}M"
                 : "N/A";
 
             // Map transfers
-            List<Transfer> transfers = apiResponse.Transfers.Select(t => new Transfer
+            List<TransferModel> transfers = apiResponse.Transfers.Select(t => new TransferModel
             {
                 To = t.To,
                 Fee = t.Fee ?? "Free",
@@ -35,7 +38,7 @@ namespace Backend.DTOPlayer
                 TransferDate = t.TransferDate
             }).ToList();
 
-            return Task.FromResult(new Player
+            return Task.FromResult(new PlayerModel
             {
                 Id = apiResponse.Id,
                 Name = apiResponse.Name,
@@ -44,7 +47,7 @@ namespace Backend.DTOPlayer
                 Nationality = apiResponse.Profile.Citizenship,
                 MarketValue = marketValueString,
                 Position = apiResponse.Profile.Position.Main,
-                Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
+                Club = new ClubModel { clubName = apiResponse.Profile.Club.Current },
                 Transfers = transfers,
                 LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
             });

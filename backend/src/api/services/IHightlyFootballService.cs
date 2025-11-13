@@ -1,17 +1,20 @@
-using DevopsGroup1ProjectBackend.Models;
-using DevopsGroup1ProjectBackend.Models.League;
+using backend.db.Models.Club;
+using backend.db.Models.League;
+using backend.db.Models.Player;
+using backend.db.Models.TransferHistoryResponse;
+
 namespace Backend.Services.Interfaces
 {
     public interface IHightlyFootballService
     {
-        Task<Player> GetPlayerStats(int playerId);
-        Task<TransferHistoryResponse> GetPlayerTransferHistory(int playerId);
+        Task<PlayerModel> GetPlayerStats(int playerId);
+        Task<TransferHistoryResponseModel> GetPlayerTransferHistory(int playerId);
         
-        Task<Player> GetPlayerWithClubLogo(int playerId);
-        Task<Player> GetPlayerStatistics(int playerId);
-        Task<ClubInfo> GetClubInfo(int clubId);
-        Task<League> GetLeagueInfo(int leagueId);        
+        Task<PlayerModel> GetPlayerWithClubLogo(int playerId);
+        Task<PlayerModel> GetPlayerStatistics(int playerId);
+        Task<ClubModel> GetClubInfo(int clubId);
+        Task<LeagueModel> GetLeagueInfo(int leagueId);        
         Task<string> GetClubIDByClubName(string clubName);
-        Task<ClubInfo> GetClubInfoById(string clubId);
+        Task<ClubModel> GetClubInfoById(string clubId);
     }
 }
