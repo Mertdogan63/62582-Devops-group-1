@@ -629,65 +629,6 @@ public class HightlyFootballService
         return false;
     }
 
-    private int CaculateAge(string request)
-    {
-        int age = 0;
-        DateTime BirthDateDT = DateTime.Parse(request);
-        age = DateTime.Now.Year - BirthDateDT.Year;
-        if (DateTime.Now.DayOfYear < BirthDateDT.DayOfYear)
-        {
-            age--;
-        }
-
-        return age;
-    }
-
-    private Player MapToPlayerModel( FootballPlayer? apiResponse)
-    {
-        if (apiResponse == null)
-        {
-            throw new InvalidOperationException("Invalid API response: Player data is null");
-        }
-
-         string stringOfBrithDate = apiResponse.Profile.BirthDate;
-
-        // Calculate age from birth date
-        int age = CaculateAge(stringOfBrithDate);
-        
-
-        // Get current market value (most recent entry)
-        FootballPlayerMarketValue? currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
-        string marketValueString = currentMarketValue != null
-            ? $"{currentMarketValue.Currency}{currentMarketValue.Value / 1000000.0:F1}M"
-            : "N/A";
-
-        // Map transfers
-        List<Transfer> transfers = apiResponse.Transfers.Select(t => new Transfer
-        {
-            To = t.To,
-            Fee = t.Fee ?? "Free",
-            From = t.From,
-            Type = t.Type,
-            Season = t.Season,
-            MarketValue = t.MarketValue,
-            TransferDate = t.TransferDate
-        }).ToList();
-
-        return new Player
-        {
-            Id = apiResponse.Id,
-            Name = apiResponse.Name,
-            Age = age,
-            Height = apiResponse.Profile.Height,
-            Nationality = apiResponse.Profile.Citizenship,
-            MarketValue = marketValueString,
-            Position = apiResponse.Profile.Position.Main,
-            Club = new ClubInfo { clubName = apiResponse.Profile.Club.Current },
-            Transfers = transfers,
-            LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
-        };
-    }
-
     // Get league ID by league name
     public async Task<string> GetLeagueIDByLeagueName(string leagueName)
     {
@@ -700,38 +641,6 @@ public class HightlyFootballService
         {
             throw new Exception($"Could not find league ID for {leagueName}: {ex.Message}");
         }
-    }
-
-    // Map LeagueDto DTO to LeagueInfo model
-    private League MapToLeagueModle(League apiResponse)
-    {
-        int leagueId = 0;
-
-        if (apiResponse != null)
-        {
-            // Try to parse the id whether it's a string or numeric value; fall back to 0 on failure
-            object idObj = apiResponse.leagueID;
-            // First attempt direct parse from string representation
-            if (!int.TryParse(idObj.ToString(), out leagueId))
-            {
-                // If direct parse fails, attempt a safe conversion
-                try
-                {
-                    leagueId = Convert.ToInt32(idObj);
-                }
-                catch
-                {
-                    leagueId = 0;
-                }
-            }
-        }
-
-        return new League
-        {
-            leagueID = leagueId,
-            leagueName = apiResponse?.leagueName ?? string.Empty,
-            leagueLogo = apiResponse?.leagueLogo ?? string.Empty
-        };
     }
 
     /// <summary>
