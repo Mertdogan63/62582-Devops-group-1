@@ -1,8 +1,9 @@
 using DevopsGroup1ProjectBackend.Models;
-using DevopsGroup1ProjectBackend.DTOs;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
 public class playerDTO
 {
-    public async Task<Player> MapToPlayerModel(PlayerApiResponse? apiResponse)
+    public async Task<Player> MapToPlayerModel(FootballPlayer? apiResponse)
     {
         if (apiResponse == null)
         {
@@ -13,7 +14,7 @@ public class playerDTO
         int age = CaculateAge(apiResponse.Profile.BirthDate);
 
         // Get current market value (most recent entry)
-        MarketValueDto currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
+        FootballPlayerMarketValue currentMarketValue = apiResponse.MarketValue.FirstOrDefault();
         string marketValueString = currentMarketValue != null
             ? $"{currentMarketValue.Currency}{currentMarketValue.Value / 1000000.0:F1}M"
             : "N/A";
