@@ -25,6 +25,10 @@ namespace backend.api.services.helper.League
             _config = config;
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
+            
+            // Initialize _url from configuration
+            _url = config["API_URL"] ?? config["hightlyFootballURL"]
+                ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
         

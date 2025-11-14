@@ -21,8 +21,8 @@ namespace Backend.Tests.Unit.Services.TransferServices
 
         public Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
-            var footballServiceMock = new Mock<IHightlyFootballService>();
-            var transferInfo = new TransferWithClubLogosModel
+            Mock<IHightlyFootballService> footballServiceMock = new Mock<IHightlyFootballService>();
+            TransferWithClubLogosModel transferInfo = new TransferWithClubLogosModel
             {
                 FromClub = new ClubDetailsModel { Name = FromClub.clubName, Logo = FromClub.clubLogo },
                 ToClub = new ClubDetailsModel { Name = ToClub.clubName, Logo = ToClub.clubLogo },
@@ -42,20 +42,20 @@ namespace Backend.Tests.Unit.Services.TransferServices
         public async Task TestGetPlayerTransferHistory()
         {
             // Arrange
-            var footballServiceMock = CreateFootballServiceMock();
-            var playerStatsController = new PlayerStatsController(footballServiceMock.Object);
+            Mock<IHightlyFootballService> footballServiceMock = CreateFootballServiceMock();
+            PlayerStatsController playerStatsController = new PlayerStatsController(footballServiceMock.Object);
 
             // Act
-            var result = await playerStatsController.GetPlayerTransferHistory(PlayerId);
-            var okResult = Assert.IsType<OkObjectResult>(result);
-            var transferHistory = Assert.IsType<TransferHistoryResponseModel>(okResult.Value);
+            IActionResult result = await playerStatsController.GetPlayerTransferHistory(PlayerId);
+            OkObjectResult okResult = Assert.IsType<OkObjectResult>(result);
+            TransferHistoryResponseModel transferHistory = Assert.IsType<TransferHistoryResponseModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(transferHistory);
             Assert.NotNull(transferHistory.Transfers);
             Assert.Single(transferHistory.Transfers);
             
-            var transfer = transferHistory.Transfers[0];
+            TransferWithClubLogosModel transfer = transferHistory.Transfers[0];
             Assert.Equal(FromClub.clubName, transfer.FromClub.Name);
             Assert.Equal(FromClub.clubLogo, transfer.FromClub.Logo);
             Assert.Equal(ToClub.clubName, transfer.ToClub.Name);

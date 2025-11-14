@@ -15,8 +15,8 @@ namespace Backend.Tests.Unit.Controllers
 
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
-            var footballServiceMock = new Mock<IHightlyFootballService>();
-            var league = new LeagueModel { leagueID = LeagueId, leagueName = LeagueName, leagueLogo = LeagueLogo };
+            Mock<IHightlyFootballService> footballServiceMock = new Mock<IHightlyFootballService>();
+            LeagueModel league = new LeagueModel { leagueID = LeagueId, leagueName = LeagueName, leagueLogo = LeagueLogo };
 
             footballServiceMock.Setup(service => service.GetLeagueInfo(LeagueId))
                 .ReturnsAsync(league);
@@ -28,15 +28,14 @@ namespace Backend.Tests.Unit.Controllers
         public async Task GetLeagueInfo_ReturnsOkResult_WithLeagueData()
         {
             // Arrange
-            var footballServiceMock = CreateFootballServiceMock();
-            var controller = new LeagueInfoController(footballServiceMock.Object);
+            Mock<IHightlyFootballService> footballServiceMock = CreateFootballServiceMock();
+            LeagueInfoController controller = new LeagueInfoController(footballServiceMock.Object);
 
             // Act
-            var result = await controller.GetLeagueInfo(LeagueId);
-
+            IActionResult result = await controller.GetLeagueInfo(LeagueId);
             // Assert
-            var okResult = Assert.IsType<OkObjectResult>(result);
-            var league = Assert.IsType<LeagueModel>(okResult.Value);
+            OkObjectResult okResult = Assert.IsType<OkObjectResult>(result);
+            LeagueModel league = Assert.IsType<LeagueModel>(okResult.Value);
             Assert.Equal(LeagueId, league.leagueID);
             Assert.Equal(LeagueName, league.leagueName);
         }
@@ -44,17 +43,17 @@ namespace Backend.Tests.Unit.Controllers
         public async Task GetLeagueInfo_ServiceThrowsException_ReturnsBadRequest()
         {
             // Arrange
-            var footballServiceMock = new Mock<IHightlyFootballService>();
+            Mock<IHightlyFootballService> footballServiceMock = new Mock<IHightlyFootballService>();
             footballServiceMock.Setup(service => service.GetLeagueInfo(It.IsAny<int>()))
                 .ThrowsAsync(new Exception("League not found"));
 
-            var controller = new LeagueInfoController(footballServiceMock.Object);
+            LeagueInfoController controller = new LeagueInfoController(footballServiceMock.Object);
 
             // Act
-            var result = await controller.GetLeagueInfo(9999);
+            IActionResult result = await controller.GetLeagueInfo(9999);
 
             // Assert
-            var badRequestResult = Assert.IsType<BadRequestObjectResult>(result);
+            BadRequestObjectResult badRequestResult = Assert.IsType<BadRequestObjectResult>(result);
             Assert.Equal("Error fetching league info: League not found", badRequestResult.Value);
         }
     }

@@ -15,8 +15,8 @@ namespace Backend.Tests.Unit.Services.LeagueServices
 
         private Mock<IHightlyFootballService> CreateFootballServiceMock()
         {
-            var footballServiceMock = new Mock<IHightlyFootballService>();
-            var leagueInfo = new LeagueModel { leagueID = LeagueId, leagueName = LeagueName, leagueLogo = Logo };
+            Mock<IHightlyFootballService> footballServiceMock = new Mock<IHightlyFootballService>();
+            LeagueModel leagueInfo = new LeagueModel { leagueID = LeagueId, leagueName = LeagueName, leagueLogo = Logo };
 
             // Mock GetLeagueInfo to return league ID
             footballServiceMock.Setup(service => service.GetLeagueInfo(LeagueId))
@@ -27,13 +27,13 @@ namespace Backend.Tests.Unit.Services.LeagueServices
         public async Task TestGetLeagueInfo()
         {
             // Arrange
-            var footballServiceMock = CreateFootballServiceMock();
-            var leagueDataService = new LeagueInfoController(footballServiceMock.Object);
+            Mock<IHightlyFootballService> footballServiceMock = CreateFootballServiceMock();
+            LeagueInfoController leagueDataService = new LeagueInfoController(footballServiceMock.Object);
 
             // Act
-            var result = await leagueDataService.GetLeagueInfo(LeagueId);
-            var okResult = Assert.IsType<OkObjectResult>(result);
-            var league = Assert.IsType<LeagueModel>(okResult.Value);
+            IActionResult result = await leagueDataService.GetLeagueInfo(LeagueId);
+            OkObjectResult okResult = Assert.IsType<OkObjectResult>(result);
+            LeagueModel league = Assert.IsType<LeagueModel>(okResult.Value);
 
             // Assert
             Assert.NotNull(league);
