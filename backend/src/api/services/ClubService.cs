@@ -4,6 +4,7 @@ using backend.db.Models.Club;
 using System.Collections.Concurrent;
 using backend.api.services.helper.JsonHelper;
 using System.Linq;
+using System.Net;
 
 namespace backend.api.services.helper.Club
 {
@@ -261,93 +262,113 @@ namespace backend.api.services.helper.Club
 
 
         // Return the club ID (string) found by club name. Uses the Highlightly API /teams endpoint.
-    public virtual async Task<string> GetClubIDByClubName(string clubName)
-    {
-        // Try multiple possible search URL patterns for robustness against different API shapes
-        string[] candidates = new[] {
-            $"https://{_url}/teams/search?name={Uri.EscapeDataString(clubName)}",
-            $"https://{_url}/teams?name={Uri.EscapeDataString(clubName)}",
-            $"https://{_url}/teams/search?query={Uri.EscapeDataString(clubName)}",
-            $"https://{_url}/clubs/search?name={Uri.EscapeDataString(clubName)}",
-            $"https://{_url}/clubs?name={Uri.EscapeDataString(clubName)}"
-        };
-
-        foreach (string url in candidates)
+        public virtual async Task<string> GetClubIDByClubName(string clubName)
         {
-            try
+            List<string> nameVariants = GetClubNameVariations(clubName);
+            if (nameVariants.Count == 0)
             {
-                HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
-                HttpResponseMessage response = await _httpClient.SendAsync(request);
-                if (!response.IsSuccessStatusCode)
+                return string.Empty;
+            }
+
+            foreach (string url in BuildClubLookupUrls(nameVariants))
+            {
+                try
                 {
-                    // try next candidate
-                    Console.WriteLine($"[DEBUG] search attempt {url} returned {(int)response.StatusCode} {response.StatusCode}");
+                    HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+                    HttpResponseMessage response = await _httpClient.SendAsync(request);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        if (response.StatusCode != HttpStatusCode.BadRequest &&
+                            response.StatusCode != HttpStatusCode.NotFound)
+                        {
+                            Console.WriteLine($"[DEBUG] search attempt {url} returned {(int)response.StatusCode} {response.StatusCode}");
+                        }
+                        continue;
+                    }
+
+                    string content = await response.Content.ReadAsStringAsync();
+
+                    try
+                    {
+                        using JsonDocument doc = JsonDocument.Parse(content);
+                        JsonElement root = doc.RootElement;
+                        JsonHelperService jsonHelperService = new JsonHelperService();
+
+                        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
+                        {
+                            JsonElement first = root[0];
+                            if (jsonHelperService.TryGetIdFromElement(first, out string idFromArray))
+                                return idFromArray;
+                        }
+
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement dataProp) && dataProp.ValueKind == JsonValueKind.Array && dataProp.GetArrayLength() > 0)
+                        {
+                            JsonElement first = dataProp[0];
+                            if (jsonHelperService.TryGetIdFromElement(first, out string idFromData))
+                                return idFromData;
+                        }
+
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out JsonElement responseProp) && responseProp.ValueKind == JsonValueKind.Array && responseProp.GetArrayLength() > 0)
+                        {
+                            JsonElement first = responseProp[0];
+                            if (jsonHelperService.TryGetIdFromElement(first, out string idFromResponse))
+                                return idFromResponse;
+                        }
+
+                        if (jsonHelperService.TryGetIdFromElement(root, out string idFromRoot))
+                            return idFromRoot;
+                    }
+                    catch (JsonException)
+                    {
+                        // parsing failed for this candidate - try next
+                    }
+
+                    if (!string.IsNullOrEmpty(content) && content.IndexOf("\"id\"", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return content;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DEBUG] GetClubIDByClubName attempt failed for {url}: {ex.Message}");
+                    continue;
+                }
+            }
+
+            return string.Empty;
+        }
+
+        private IEnumerable<string> BuildClubLookupUrls(IEnumerable<string> nameVariants)
+        {
+            HashSet<string> yielded = new(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string variant in nameVariants)
+            {
+                if (string.IsNullOrWhiteSpace(variant))
+                {
                     continue;
                 }
 
-                string content = await response.Content.ReadAsStringAsync();
+                string trimmed = variant.Trim();
+                string encoded = Uri.EscapeDataString(trimmed);
+                string teamsUrl = $"https://{_url}/teams?name={encoded}&limit=5";
 
-                // Try to parse the JSON and extract an ID in a few common shapes
-                try
+                if (yielded.Add(teamsUrl))
                 {
-                    using JsonDocument doc = JsonDocument.Parse(content);
-                    JsonElement  root = doc.RootElement;
-                    JsonHelperService jsonHelperService = new JsonHelperService(); 
-
-                    // If array returned, take first element
-                    if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
-                    {
-                        JsonElement  first = root[0];
-                        // Try several locations
-                        if (jsonHelperService.TryGetIdFromElement(first, out string idFromArray))
-                            return idFromArray;
-                    }
-
-                    // If response under "data" property (many APIs use this shape)
-                    if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement  dataProp) && dataProp.ValueKind == JsonValueKind.Array && dataProp.GetArrayLength() > 0)
-                    {
-                        JsonElement  first = dataProp[0];
-                        if (jsonHelperService.TryGetIdFromElement(first, out string idFromData))
-                            return idFromData;
-                    }
-
-                    // If object with "response" array (common shape)
-                    if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out JsonElement  responseProp) && responseProp.ValueKind == JsonValueKind.Array && responseProp.GetArrayLength() > 0)
-                    {
-                        JsonElement  first = responseProp[0];
-                        if (jsonHelperService.TryGetIdFromElement(first, out string idFromResponse))
-                            return idFromResponse;
-                    }
-
-                    // If object with id at root or nested under "team" / "club"
-                    if (jsonHelperService.TryGetIdFromElement(root, out string idFromRoot))
-                        return idFromRoot;
-                }
-                catch (JsonException)
-                {
-                    // parsing failed for this candidate - try next
+                    yield return teamsUrl;
                 }
 
-                // If parsing didn't find id but content looks like it contains an id token, return the raw content so caller can inspect
-                if (!string.IsNullOrEmpty(content) && content.IndexOf("\"id\"", StringComparison.OrdinalIgnoreCase) >= 0)
+                string condensed = new string(trimmed.Where(char.IsLetterOrDigit).ToArray());
+                if (!string.Equals(condensed, trimmed, StringComparison.OrdinalIgnoreCase))
                 {
-                    return content;
+                    string condensedUrl = $"https://{_url}/teams?name={Uri.EscapeDataString(condensed)}&limit=5";
+                    if (yielded.Add(condensedUrl))
+                    {
+                        yield return condensedUrl;
+                    }
                 }
-
-                // no id found for this candidate, continue to next
-                continue;
-            }
-            catch (Exception ex)
-            {
-                // Log and continue trying other candidates (do not rethrow so we can try alternatives)
-                Console.WriteLine($"[DEBUG] GetClubIDByClubName attempt failed for {url}: {ex.Message}");
-                continue;
             }
         }
-
-        // No candidate returned an id; return empty string as a clear, non-exception fallback
-        return string.Empty;
-    }
 
         public async Task<ClubModel> GetClubInfoById(string clubId)
         {
