@@ -13,6 +13,7 @@ namespace Backend.Services.Interfaces
         Task<PlayerModel> GetPlayerWithClubLogo(int playerId);
         Task<PlayerModel> GetPlayerStatistics(int playerId);
         Task<PlayerModel> SearchPlayerByName(string playerName);
+        Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersByName(string playerName, int limit = 5);
 
         Task<ClubModel> GetClubInfo(int clubId);
         Task<LeagueModel> GetLeagueInfo(int leagueId);

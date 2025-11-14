@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Services.Interfaces;
 using backend.db.Models.Player;
@@ -85,14 +86,56 @@ namespace backend.api.controllers.playerStats
                     return BadRequest("Player name is required");
                 }
 
-                PlayerModel player = await _footballService.SearchPlayerByName(name);
+                string trimmedName = name.Trim();
+                if (trimmedName.Length < 3)
+                {
+                    return BadRequest("Player name must be at least 3 characters long");
+                }
+
+                PlayerModel player = await _footballService.SearchPlayerByName(trimmedName);
                 return Ok(player);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ex.Message);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"ERROR in SearchPlayerByName: {ex.Message}");
                 Console.WriteLine($"Stack trace: {ex.StackTrace}");
                 return BadRequest($"Error searching for player: {ex.Message}");
+            }
+        }
+
+        [HttpGet("search/suggestions")]
+        public async Task<IActionResult> SearchPlayerSuggestions([FromQuery] string name, [FromQuery] int limit = 5)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    return BadRequest("Player name is required");
+                }
+
+                string trimmedName = name.Trim();
+                if (trimmedName.Length < 3)
+                {
+                    return BadRequest("Player name must be at least 3 characters long");
+                }
+
+                int sanitizedLimit = Math.Clamp(limit, 1, 20);
+                IEnumerable<PlayerSearchResultModel> suggestions = await _footballService.SearchPlayersByName(trimmedName, sanitizedLimit);
+                return Ok(suggestions);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"ERROR in SearchPlayerSuggestions: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                return BadRequest($"Error searching for player suggestions: {ex.Message}");
             }
         }
     }
