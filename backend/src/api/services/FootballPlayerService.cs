@@ -335,84 +335,216 @@ namespace backend.api.services.helper.FootballPlayer
     /// </summary>
     public async Task<PlayerModel> SearchPlayerByName(string playerName)
     {
-        // Use the Hightly API search endpoint
-        string url = $"https://{_url}/players/search?name={Uri.EscapeDataString(playerName)}";
+        // Try different search endpoint formats
+        // First try: /players?name={name}
+        string url = $"https://{_url}/players?name={Uri.EscapeDataString(playerName)}&limit=1";
         HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
         HttpResponseMessage response = await _httpClient.SendAsync(request);
 
         if (!response.IsSuccessStatusCode)
-            throw new Exception($"Error searching for player. Status: {response.StatusCode}");
-
-        string json = await response.Content.ReadAsStringAsync();
-
-        // Parse the JSON array response
-        FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
-
-        if (apiResponse == null || apiResponse.Length == 0)
-            throw new Exception($"No player found with name: {playerName}");
-
-        playerDTO mapper = new playerDTO();
-        PlayerModel player = await mapper.MapToPlayerModel(apiResponse[0]);
-
-        // Try to enrich player with club logo
-        if (!string.IsNullOrEmpty(player.Club.clubName))
         {
-            try
-            {
-                ClubService clubService = new ClubService(_httpClient, _config);
-                string clubSearchResult = await clubService.GetClubIDByClubName(player.Club.clubName);
-                string clubId = clubSearchResult;
-
-                // If the search result looks like JSON, try to extract an id
-                if (!string.IsNullOrEmpty(clubSearchResult) && (clubSearchResult.TrimStart().StartsWith("{") || clubSearchResult.TrimStart().StartsWith("[")))
-                {
-                    try
-                    {
-                        using JsonDocument doc2 = JsonDocument.Parse(clubSearchResult);
-                        JsonElement root2 = doc2.RootElement;
-                        string extracted = string.Empty;
-
-                        if (root2.ValueKind == JsonValueKind.Array && root2.GetArrayLength() > 0)
-                        {
-                            _helper.TryGetIdFromElement(root2[0], out extracted);
-                        }
-                        else if (root2.ValueKind == JsonValueKind.Object && root2.TryGetProperty("response", out JsonElement resp2) && resp2.ValueKind == JsonValueKind.Array && resp2.GetArrayLength() > 0)
-                        {
-                            _helper.TryGetIdFromElement(resp2[0], out extracted);
-                        }
-                        else
-                        {
-                            _helper.TryGetIdFromElement(root2, out extracted);
-                        }
-
-                        if (!string.IsNullOrEmpty(extracted))
-                            clubId = extracted;
-                    }
-                    catch { /* ignore parse errors, keep raw result */ }
-                }
-
-                // If we now have something that looks like an id, call GetClubInfoById
-                if (!string.IsNullOrEmpty(clubId))
-                {
-                    try
-                    {
-                        ClubModel clubInfo = await clubService.GetClubInfoById(clubId);
-                        if (!string.IsNullOrEmpty(clubInfo.clubLogo))
-                            player.Club.clubLogo = clubInfo.clubLogo;
-
-                        if (!string.IsNullOrEmpty(clubInfo.clubID))
-                            player.Club.clubID = clubInfo.clubID;
-                    }
-                    catch { /* ignore failures and return player without logo */ }
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[DEBUG] club enrichment failed during search: {ex.Message}");
-            }
+            // Log the error for debugging
+            string errorContent = await response.Content.ReadAsStringAsync();
+            Console.WriteLine($"[DEBUG] API Error: {response.StatusCode} - {errorContent}");
+            throw new Exception($"Error searching for player '{playerName}'. Status: {response.StatusCode}");
         }
 
-        return player;
+        string json = await response.Content.ReadAsStringAsync();
+        Console.WriteLine($"[DEBUG] Search API Response: {json.Substring(0, Math.Min(500, json.Length))}...");
+
+        // Parse the search response to extract player ID
+        int playerId;
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(json);
+            JsonElement root = doc.RootElement;
+
+            // The response has format: {"data": [...], "plan": {...}, "pagination": {...}}
+            if (root.TryGetProperty("data", out JsonElement dataArray) && dataArray.ValueKind == JsonValueKind.Array)
+            {
+                if (dataArray.GetArrayLength() == 0)
+                {
+                    throw new Exception($"No player found with name: {playerName}");
+                }
+
+                // Find the best match using a scoring system
+                JsonElement? bestMatch = null;
+                int bestScore = -1;
+                int bestTieBreaker = int.MinValue;
+                int bestCandidateId = int.MaxValue;
+                string searchLower = playerName.ToLower().Trim();
+
+                static int CalculateMatchScore(string name, string fullName, string searchTerm)
+                {
+                    int score = 0;
+                    bool hasName = !string.IsNullOrEmpty(name);
+                    bool hasFullName = !string.IsNullOrEmpty(fullName);
+
+                    if (hasName && name == searchTerm)
+                    {
+                        score += 1000;
+                    }
+
+                    if (hasFullName && fullName == searchTerm)
+                    {
+                        score += 900;
+                    }
+
+                    if (hasFullName)
+                    {
+                        string[] parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+                        if (parts.Any(part => part == searchTerm))
+                        {
+                            score += 500;
+                        }
+                        else if (parts.Any(part => part.StartsWith(searchTerm, StringComparison.Ordinal)))
+                        {
+                            score += 350;
+                        }
+                    }
+
+                    if (hasName)
+                    {
+                        if (name.StartsWith(searchTerm, StringComparison.Ordinal))
+                        {
+                            score += 300;
+                        }
+                        else if (name.Contains(searchTerm, StringComparison.Ordinal))
+                        {
+                            score += 150;
+                        }
+                    }
+
+                    if (hasFullName)
+                    {
+                        if (fullName.StartsWith(searchTerm, StringComparison.Ordinal))
+                        {
+                            score += 200;
+                        }
+                        else if (fullName.Contains(searchTerm, StringComparison.Ordinal))
+                        {
+                            score += 100;
+                        }
+                    }
+
+                    return score;
+                }
+
+                static int CalculateTieBreaker(string name, string fullName, string searchTerm)
+                {
+                    int tieBreaker = 0;
+
+                    if (!string.IsNullOrEmpty(name))
+                    {
+                        if (name.StartsWith(searchTerm, StringComparison.Ordinal))
+                        {
+                            tieBreaker += 30;
+                        }
+
+                        if (name.Contains(searchTerm, StringComparison.Ordinal))
+                        {
+                            tieBreaker += 20;
+                        }
+
+                        int condensedLength = name.Replace(" ", string.Empty).Length;
+                        tieBreaker -= Math.Abs(condensedLength - searchTerm.Length);
+                    }
+
+                    if (!string.IsNullOrEmpty(fullName))
+                    {
+                        if (fullName.StartsWith(searchTerm, StringComparison.Ordinal))
+                        {
+                            tieBreaker += 10;
+                        }
+
+                        if (fullName.Contains(searchTerm, StringComparison.Ordinal))
+                        {
+                            tieBreaker += 5;
+                        }
+                    }
+
+                    return tieBreaker;
+                }
+
+                foreach (JsonElement player in dataArray.EnumerateArray())
+                {
+                    string fullName = "";
+                    string name = "";
+
+                    // Get fullName and name
+                    if (player.TryGetProperty("fullName", out JsonElement fullNameElement)
+                        && fullNameElement.ValueKind == JsonValueKind.String)
+                    {
+                        fullName = (fullNameElement.GetString() ?? "").ToLower();
+                    }
+
+                    if (player.TryGetProperty("name", out JsonElement nameElement)
+                        && nameElement.ValueKind == JsonValueKind.String)
+                    {
+                        name = (nameElement.GetString() ?? "").ToLower();
+                    }
+
+                    int score = CalculateMatchScore(name, fullName, searchLower);
+                    int tieBreaker = CalculateTieBreaker(name, fullName, searchLower);
+
+                    int candidateId = int.MaxValue;
+                    if (player.TryGetProperty("id", out JsonElement candidateIdElement) && candidateIdElement.ValueKind == JsonValueKind.Number)
+                    {
+                        candidateId = candidateIdElement.GetInt32();
+                    }
+
+                    // Update best match if this score is higher or tie-broken
+                    if (score > bestScore
+                        || (score == bestScore && tieBreaker > bestTieBreaker)
+                        || (score == bestScore && tieBreaker == bestTieBreaker && candidateId < bestCandidateId))
+                    {
+                        bestScore = score;
+                        bestTieBreaker = tieBreaker;
+                        bestCandidateId = candidateId;
+                        bestMatch = player;
+                    }
+                }
+
+                // If no match found with any score, use first result
+                if (bestMatch == null)
+                {
+                    bestMatch = dataArray[0];
+                }
+
+                JsonElement selectedPlayer = bestMatch.Value;
+
+                if (selectedPlayer.TryGetProperty("id", out JsonElement idElement))
+                {
+                    playerId = idElement.GetInt32();
+                    string selectedName = selectedPlayer.TryGetProperty("fullName", out JsonElement fn) && fn.ValueKind == JsonValueKind.String
+                        ? fn.GetString() ?? "Unknown"
+                        : selectedPlayer.TryGetProperty("name", out JsonElement n) && n.ValueKind == JsonValueKind.String
+                            ? n.GetString() ?? "Unknown"
+                            : "Unknown";
+                    Console.WriteLine($"[DEBUG] Found player: {selectedName} (ID: {playerId}) for search: {playerName}");
+                }
+                else
+                {
+                    throw new Exception($"Player ID not found in search results for: {playerName}");
+                }
+            }
+            else
+            {
+                throw new Exception($"Unexpected search response format for: {playerName}");
+            }
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"[DEBUG] Failed to parse search response: {ex.Message}");
+            throw new Exception($"Unable to parse search results for player '{playerName}'.");
+        }
+
+        // Now fetch the full player data using the player ID
+        // GetPlayerStats already enriches the player with club logo and league info
+        Console.WriteLine($"[DEBUG] Fetching full player data for ID: {playerId}");
+        return await GetPlayerStats(playerId);
     }
 
     }

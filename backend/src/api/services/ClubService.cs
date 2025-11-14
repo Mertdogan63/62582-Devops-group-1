@@ -3,6 +3,7 @@ using backend.api.services.helper.api;
 using backend.db.Models.Club;
 using System.Collections.Concurrent;
 using backend.api.services.helper.JsonHelper;
+using System.Linq;
 
 namespace backend.api.services.helper.Club
 {
@@ -223,8 +224,37 @@ namespace backend.api.services.helper.Club
             {
                 namesToTry.Add("Roeselare");
             }
+            else if (clubNameLower.Contains("inter miami"))
+            {
+                namesToTry.AddRange(new[]
+                {
+                    "Inter Miami",
+                    "Club Internacional de Futbol Miami",
+                    "Inter Miami City",
+                    "Inter Miami FC"
+                });
+            }
 
-            return namesToTry;
+            string[] suffixes = { " fc", " cf", " sc", " ac", " bc" };
+            foreach (string suffix in suffixes)
+            {
+                if (clubNameLower.EndsWith(suffix, StringComparison.Ordinal))
+                {
+                    string trimmed = clubName[..(clubName.Length - suffix.Length)].TrimEnd();
+                    if (!string.IsNullOrWhiteSpace(trimmed))
+                    {
+                        namesToTry.Add(trimmed);
+                    }
+                }
+            }
+
+            string condensed = new string(clubName.Where(char.IsLetterOrDigit).ToArray());
+            if (!string.Equals(condensed, clubName, StringComparison.OrdinalIgnoreCase))
+            {
+                namesToTry.Add(condensed);
+            }
+
+            return namesToTry.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
 
