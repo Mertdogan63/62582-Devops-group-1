@@ -67,9 +67,9 @@ namespace backend.api.services
             return await _clubService.GetClubInfoById(clubId);
         }
 
-        public async Task<LeagueModel> GetLeagueInfo(string leagueName)
+        public async Task<LeagueModel> GetLeagueInfo(int leagueId)
         {
-            LeagueAPIModel leagueApiModel = await _leagueService.GetLeagueInfo(leagueName);
+            LeagueAPIModel leagueApiModel = await _leagueService.GetLeagueInfo(leagueId.ToString());
             return await _leagueMapper.MapToLeagueModle(leagueApiModel);
         }
     }

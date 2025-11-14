@@ -13,7 +13,7 @@ namespace Backend.Services.Interfaces
         Task<PlayerModel> GetPlayerWithClubLogo(int playerId);
         Task<PlayerModel> GetPlayerStatistics(int playerId);
         Task<ClubModel> GetClubInfo(int clubId);
-        Task<LeagueModel> GetLeagueInfo(string leagueName);
+        Task<LeagueModel> GetLeagueInfo(int leagueId);        
         Task<string> GetClubIDByClubName(string clubName);
         Task<ClubModel> GetClubInfoById(string clubId);
     }

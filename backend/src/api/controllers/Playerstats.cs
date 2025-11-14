@@ -28,6 +28,8 @@ namespace backend.api.controllers.playerStats
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"ERROR in GetPlayerStats: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
                 return BadRequest($"Error fetching player: {ex.Message}");
             }
         }

@@ -16,12 +16,12 @@ namespace backend.api.controllers.leagueInfo
             _footballService = footballService;
         }
 
-        [HttpGet("{leagueName}")]
-        public async Task<IActionResult> GetLeagueInfo(string leagueName)
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetLeagueInfo(int id)
         {
             try
             {
-                LeagueModel leagueInfo = await _footballService.GetLeagueInfo(leagueName);
+                LeagueModel leagueInfo = await _footballService.GetLeagueInfo(id);
                 return Ok(leagueInfo);
             }
             catch (Exception ex)
