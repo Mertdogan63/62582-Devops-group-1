@@ -18,8 +18,8 @@ namespace Backend.Tests.Unit.Services.LeagueServices
             Mock<IHightlyFootballService> footballServiceMock = new Mock<IHightlyFootballService>();
             LeagueModel leagueInfo = new LeagueModel { leagueID = LeagueId, leagueName = LeagueName, leagueLogo = Logo };
 
-            // Mock GetLeagueInfo to return league ID
-            footballServiceMock.Setup(service => service.GetLeagueInfo(LeagueId))
+            // Mock GetLeagueInfo to return league info
+            footballServiceMock.Setup(service => service.GetLeagueInfo(LeagueName))
                 .ReturnsAsync(leagueInfo);
             return footballServiceMock;
         }
@@ -31,7 +31,7 @@ namespace Backend.Tests.Unit.Services.LeagueServices
             LeagueInfoController leagueDataService = new LeagueInfoController(footballServiceMock.Object);
 
             // Act
-            IActionResult result = await leagueDataService.GetLeagueInfo(LeagueId);
+            IActionResult result = await leagueDataService.GetLeagueInfo(LeagueName);
             OkObjectResult okResult = Assert.IsType<OkObjectResult>(result);
             LeagueModel league = Assert.IsType<LeagueModel>(okResult.Value);
 

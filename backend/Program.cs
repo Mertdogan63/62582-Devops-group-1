@@ -37,6 +37,9 @@ builder.Services.AddHttpClient<ClubService>();
 builder.Services.AddHttpClient<FootballPlayerService>();
 builder.Services.AddHttpClient<LeagueService>();
 
+// Register the main service interface
+builder.Services.AddScoped<Backend.Services.Interfaces.IHightlyFootballService, backend.api.services.HightlyFootballService>();
+
 Console.WriteLine("🚀 Starting Football API Test...");
 Console.WriteLine("================================");
 

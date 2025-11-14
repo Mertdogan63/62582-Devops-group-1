@@ -5,9 +5,9 @@ using backend.db.Models.League;
 
 
 namespace backend.api.controllers.leagueInfo
-{    
+{
     [ApiController]
-    [Route("api")]
+    [Route("api/leagues")]
     public class LeagueInfoController : ControllerBase
     {
         private readonly IHightlyFootballService _footballService;
@@ -16,12 +16,12 @@ namespace backend.api.controllers.leagueInfo
             _footballService = footballService;
         }
 
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetLeagueInfo(int id)
+        [HttpGet("{leagueName}")]
+        public async Task<IActionResult> GetLeagueInfo(string leagueName)
         {
             try
             {
-                LeagueModel leagueInfo = await _footballService.GetLeagueInfo(id);
+                LeagueModel leagueInfo = await _footballService.GetLeagueInfo(leagueName);
                 return Ok(leagueInfo);
             }
             catch (Exception ex)

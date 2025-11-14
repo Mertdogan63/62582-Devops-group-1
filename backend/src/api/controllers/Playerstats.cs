@@ -8,7 +8,7 @@ using backend.db.Models.TransferHistoryResponse;
 namespace backend.api.controllers.playerStats
 {
     [ApiController]
-    [Route("api")]
+    [Route("api/players")]
     public class PlayerStatsController : ControllerBase
     {
         private readonly IHightlyFootballService _footballService;
