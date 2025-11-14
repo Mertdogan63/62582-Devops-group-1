@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using backend.api.logging;
 using backend.api.services.helper.api;
 using backend.api.services.helper.Club;
 using backend.api.services.helper.JsonHelper;
@@ -28,42 +30,60 @@ namespace backend.api.services.helper.FootballPlayer
         private readonly string _url;
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;
+        private readonly FootballApiLogger _logger;
 
 
 
-        public FootballPlayerService(HttpClient httpClient, IConfiguration config)
+        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ILogger<FootballPlayerService> logger)
         {
             _httpClient = httpClient;
             _config = config;
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
+            _logger = new FootballApiLogger(logger);
+            
+            // Initialize _url from configuration
+            _url = config["API_URL"] ?? config["hightlyFootballURL"]
+                ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
 
         
     public async Task<PlayerModel> GetPlayerStats(int playerId)
     {
-        // Use absolute API endpoint URL
-        string url = $"https://{_url}/players/{playerId}";
-        HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
-        HttpResponseMessage response = await _httpClient.SendAsync(request);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        _logger.LogPlayerRequest(playerId, nameof(GetPlayerStats));
 
-        if (!response.IsSuccessStatusCode)
-            throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
+        try
+        {
+            // Use absolute API endpoint URL
+            string url = $"https://{_url}/players/{playerId}";
+            _logger.LogApiCall(url, "GET");
+            
+            HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+            HttpResponseMessage response = await _httpClient.SendAsync(request);
+            
+            _logger.LogApiResponse(url, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
 
-        string json = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+                throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
 
-        // Parse the JSON array response
-        FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
+            string json = await response.Content.ReadAsStringAsync();
 
-        if (apiResponse == null || apiResponse.Length == 0)
-            throw new Exception("No player data found");
+            // Parse the JSON array response
+            FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
 
-        playerDTO mapper = new playerDTO();
-        PlayerModel player = await mapper.MapToPlayerModel(apiResponse[0]);
+            if (apiResponse == null || apiResponse.Length == 0)
+            {
+                _logger.LogPlayerNotFound(playerId);
+                throw new Exception("No player data found");
+            }
 
-        // Try to enrich player with club logo by resolving club id and fetching club info
-        if (!string.IsNullOrEmpty(player.Club.clubName))
+            playerDTO mapper = new playerDTO();
+            PlayerModel player = await mapper.MapToPlayerModel(apiResponse[0]);
+            
+            // Try to enrich player with club logo by resolving club id and fetching club info
+            if (!string.IsNullOrEmpty(player.Club.clubName))
         {
             try
                 {
@@ -121,7 +141,17 @@ namespace backend.api.services.helper.FootballPlayer
             }
         }
 
-        return player;
+            stopwatch.Stop();
+            _logger.LogPlayerSuccess(playerId, nameof(GetPlayerStats), stopwatch.ElapsedMilliseconds);
+            
+            return player;
+        }
+        catch (Exception ex)
+        {
+            stopwatch.Stop();
+            _logger.LogPlayerError(playerId, nameof(GetPlayerStats), ex);
+            throw;
+        }
     }
     
     public async Task<PlayerModel> GetPlayerWithClubLogo(int playerId)
