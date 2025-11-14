@@ -72,5 +72,10 @@ namespace backend.api.services
             LeagueAPIModel leagueApiModel = await _leagueService.GetLeagueInfo(leagueId.ToString());
             return await _leagueMapper.MapToLeagueModle(leagueApiModel);
         }
+
+        public async Task<PlayerModel> SearchPlayerByName(string playerName)
+        {
+            return await _playerService.SearchPlayerByName(playerName);
+        }
     }
 }

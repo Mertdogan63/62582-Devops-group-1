@@ -9,11 +9,13 @@ namespace Backend.Services.Interfaces
     {
         Task<PlayerModel> GetPlayerStats(int playerId);
         Task<TransferHistoryResponseModel> GetPlayerTransferHistory(int playerId);
-        
+
         Task<PlayerModel> GetPlayerWithClubLogo(int playerId);
         Task<PlayerModel> GetPlayerStatistics(int playerId);
+        Task<PlayerModel> SearchPlayerByName(string playerName);
+
         Task<ClubModel> GetClubInfo(int clubId);
-        Task<LeagueModel> GetLeagueInfo(int leagueId);        
+        Task<LeagueModel> GetLeagueInfo(int leagueId);
         Task<string> GetClubIDByClubName(string clubName);
         Task<ClubModel> GetClubInfoById(string clubId);
     }

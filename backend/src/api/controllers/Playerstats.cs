@@ -74,5 +74,26 @@ namespace backend.api.controllers.playerStats
                 return BadRequest($"Error fetching player transfer history: {ex.Message}");
             }
         }
+
+        [HttpGet("search")]
+        public async Task<IActionResult> SearchPlayerByName([FromQuery] string name)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    return BadRequest("Player name is required");
+                }
+
+                PlayerModel player = await _footballService.SearchPlayerByName(name);
+                return Ok(player);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"ERROR in SearchPlayerByName: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                return BadRequest($"Error searching for player: {ex.Message}");
+            }
+        }
     }
 }

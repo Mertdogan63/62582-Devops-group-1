@@ -329,7 +329,91 @@ namespace backend.api.services.helper.FootballPlayer
         return enrichedTransfer;
     }
 
+    /// <summary>
+    /// Searches for a player by name
+    /// Returns the first matching player found
+    /// </summary>
+    public async Task<PlayerModel> SearchPlayerByName(string playerName)
+    {
+        // Use the Hightly API search endpoint
+        string url = $"https://{_url}/players/search?name={Uri.EscapeDataString(playerName)}";
+        HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+        HttpResponseMessage response = await _httpClient.SendAsync(request);
 
+        if (!response.IsSuccessStatusCode)
+            throw new Exception($"Error searching for player. Status: {response.StatusCode}");
+
+        string json = await response.Content.ReadAsStringAsync();
+
+        // Parse the JSON array response
+        FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
+
+        if (apiResponse == null || apiResponse.Length == 0)
+            throw new Exception($"No player found with name: {playerName}");
+
+        playerDTO mapper = new playerDTO();
+        PlayerModel player = await mapper.MapToPlayerModel(apiResponse[0]);
+
+        // Try to enrich player with club logo
+        if (!string.IsNullOrEmpty(player.Club.clubName))
+        {
+            try
+            {
+                ClubService clubService = new ClubService(_httpClient, _config);
+                string clubSearchResult = await clubService.GetClubIDByClubName(player.Club.clubName);
+                string clubId = clubSearchResult;
+
+                // If the search result looks like JSON, try to extract an id
+                if (!string.IsNullOrEmpty(clubSearchResult) && (clubSearchResult.TrimStart().StartsWith("{") || clubSearchResult.TrimStart().StartsWith("[")))
+                {
+                    try
+                    {
+                        using JsonDocument doc2 = JsonDocument.Parse(clubSearchResult);
+                        JsonElement root2 = doc2.RootElement;
+                        string extracted = string.Empty;
+
+                        if (root2.ValueKind == JsonValueKind.Array && root2.GetArrayLength() > 0)
+                        {
+                            _helper.TryGetIdFromElement(root2[0], out extracted);
+                        }
+                        else if (root2.ValueKind == JsonValueKind.Object && root2.TryGetProperty("response", out JsonElement resp2) && resp2.ValueKind == JsonValueKind.Array && resp2.GetArrayLength() > 0)
+                        {
+                            _helper.TryGetIdFromElement(resp2[0], out extracted);
+                        }
+                        else
+                        {
+                            _helper.TryGetIdFromElement(root2, out extracted);
+                        }
+
+                        if (!string.IsNullOrEmpty(extracted))
+                            clubId = extracted;
+                    }
+                    catch { /* ignore parse errors, keep raw result */ }
+                }
+
+                // If we now have something that looks like an id, call GetClubInfoById
+                if (!string.IsNullOrEmpty(clubId))
+                {
+                    try
+                    {
+                        ClubModel clubInfo = await clubService.GetClubInfoById(clubId);
+                        if (!string.IsNullOrEmpty(clubInfo.clubLogo))
+                            player.Club.clubLogo = clubInfo.clubLogo;
+
+                        if (!string.IsNullOrEmpty(clubInfo.clubID))
+                            player.Club.clubID = clubInfo.clubID;
+                    }
+                    catch { /* ignore failures and return player without logo */ }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DEBUG] club enrichment failed during search: {ex.Message}");
+            }
+        }
+
+        return player;
+    }
 
     }
 }
