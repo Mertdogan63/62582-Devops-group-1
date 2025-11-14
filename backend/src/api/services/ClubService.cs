@@ -25,6 +25,10 @@ namespace backend.api.services.helper.Club
             _httpClient = httpClient;
             _config = config;
             _apiService = new APIService(_httpClient, _config);
+            
+            // Initialize _url from configuration
+            _url = config["API_URL"] ?? config["hightlyFootballURL"]
+                ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
 
@@ -367,7 +371,11 @@ namespace backend.api.services.helper.Club
         private bool IsYouthOrReserveTeam(string clubName)
         {
             string lowerName = clubName.ToLower();
-            return lowerName.Contains(" b") || 
+            // Check for B teams - but only if " B" appears at the end or is followed by a space
+            // to avoid false positives like "FC Barcelona"
+            bool isBTeam = lowerName.EndsWith(" b") || lowerName.Contains(" b ") || lowerName.EndsWith("-b") || lowerName.Contains("-b ");
+            
+            return isBTeam || 
                 lowerName.Contains("u17") || 
                 lowerName.Contains("u19") || 
                 lowerName.Contains("u21") || 
