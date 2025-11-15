@@ -6,6 +6,8 @@ using Microsoft.Extensions.Configuration;
 using backend.api.services.helper.FootballPlayer;
 using backend.api.services.helper.Club;
 using backend.api.services.helper.League;
+using backend.db;
+using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Tests.Integration
 {
@@ -74,5 +76,6 @@ namespace Backend.Tests.Integration
             var config = CreateMockConfiguration();
             return new LeagueService(httpClient, config);
         }
+
     }
 }

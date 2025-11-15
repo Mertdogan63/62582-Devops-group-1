@@ -1,9 +1,11 @@
+using System.Linq;
 using System.Net;
 using System.Text.Json;
 using backend.api.services.helper.api;
 using backend.api.services.helper.Club;
 using backend.api.services.helper.JsonHelper;
 using backend.api.services.helper.League;
+using backend.db;
 using backend.db.Models.Club;
 using backend.db.Models.ClubDetails;
 using backend.db.Models.Player;
@@ -15,6 +17,7 @@ using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer;
 using DevopsGroup1ProjectBackend.DTOs.League;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.api.services.helper.FootballPlayer {
     public class FootballPlayerService {
@@ -26,11 +29,13 @@ namespace backend.api.services.helper.FootballPlayer {
         private readonly string _url;
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;
+        private readonly ApplicationDbContext? _dbContext;
 
 
-        public FootballPlayerService(HttpClient httpClient, IConfiguration config) {
+        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext = null) {
             _httpClient = httpClient;
             _config = config;
+            _dbContext = dbContext;
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
 
@@ -281,15 +286,22 @@ namespace backend.api.services.helper.FootballPlayer {
         /// Searches for a player by name and returns the best matching player with full stats.
         /// </summary>
         public async Task<PlayerModel> SearchPlayerByName(string playerName) {
-            List<PlayerSearchCandidate> candidates = await FetchPlayerSearchCandidates(playerName, 1);
-            PlayerSearchCandidate? bestCandidate = candidates.FirstOrDefault();
+            List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, 5);
+
+            foreach (PlayerSearchCandidate candidate in localCandidates.Take(5)) {
+                try {
+                    return await GetPlayerStats(candidate.Id);
+                } catch (Exception ex) {
+                    Console.WriteLine($"Warning: Failed to fetch player {candidate.Id} from local candidates: {ex.Message}");
+                }
+            }
+
+            List<PlayerSearchCandidate> apiCandidates = await FetchPlayerSearchCandidates(playerName, 5);
+            PlayerSearchCandidate? bestCandidate = apiCandidates.FirstOrDefault();
 
             if (bestCandidate == null) {
                 throw new Exception($"No player found with name: {playerName}");
             }
-
-            Console.WriteLine($"[DEBUG] Found player: {bestCandidate.DisplayName} (ID: {bestCandidate.Id}) for search: {playerName}");
-            Console.WriteLine($"[DEBUG] Fetching full player data for ID: {bestCandidate.Id}");
 
             return await GetPlayerStats(bestCandidate.Id);
         }
@@ -298,7 +310,28 @@ namespace backend.api.services.helper.FootballPlayer {
         /// Returns a ranked list of player suggestions for the provided search term.
         /// </summary>
         public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersByName(string playerName, int limit = 5) {
-            List<PlayerSearchCandidate> candidates = await FetchPlayerSearchCandidates(playerName, limit);
+            int sanitizedLimit = Math.Clamp(limit, 1, 20);
+            List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, Math.Max(sanitizedLimit, 5));
+
+            if (localCandidates.Count == 0)
+            {
+                localCandidates = await FetchPlayerSearchCandidates(playerName, sanitizedLimit);
+            }
+
+            return localCandidates
+                .Take(sanitizedLimit)
+                .Select(candidate => new PlayerSearchResultModel {
+                    Id = candidate.Id,
+                    Name = candidate.Name,
+                    FullName = candidate.FullName,
+                    LogoUrl = candidate.LogoUrl,
+                    Score = candidate.Score
+                })
+                .ToList();
+        }
+
+        public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersInDatabase(string playerName, int limit = 5) {
+            List<PlayerSearchCandidate> candidates = await FindLocalPlayerCandidates(playerName, limit);
 
             return candidates
                 .Take(limit)
@@ -405,6 +438,49 @@ namespace backend.api.services.helper.FootballPlayer {
                 .OrderByDescending(c => c.Score)
                 .ThenByDescending(c => c.TieBreaker)
                 .ThenBy(c => c.Id)
+                .ToList();
+        }
+
+        private async Task<List<PlayerSearchCandidate>> FindLocalPlayerCandidates(string playerName, int limit) {
+            if (_dbContext == null)
+            {
+                return new List<PlayerSearchCandidate>();
+            }
+
+            string sanitizedName = playerName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(sanitizedName)) {
+                return new List<PlayerSearchCandidate>();
+            }
+
+            string searchLower = sanitizedName.ToLowerInvariant();
+            string pattern = $"%{sanitizedName}%";
+
+            List<PlayerModel> matches = await _dbContext.Players
+                .Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.FullName, pattern))
+                .Take(Math.Max(limit * 4, 20))
+                .ToListAsync();
+
+            if (matches.Count == 0) {
+                return new List<PlayerSearchCandidate>();
+            }
+
+            return matches
+                .Select(p => {
+                    string nameLower = (p.Name ?? string.Empty).ToLowerInvariant();
+                    string fullNameLower = (p.FullName ?? string.Empty).ToLowerInvariant();
+                    return new PlayerSearchCandidate {
+                        Id = p.Id,
+                        Name = p.Name,
+                        FullName = string.IsNullOrWhiteSpace(p.FullName) ? null : p.FullName,
+                        LogoUrl = string.IsNullOrWhiteSpace(p.LogoUrl) ? null : p.LogoUrl,
+                        Score = CalculateMatchScore(nameLower, fullNameLower, searchLower),
+                        TieBreaker = CalculateTieBreaker(nameLower, fullNameLower, searchLower)
+                    };
+                })
+                .OrderByDescending(c => c.Score)
+                .ThenByDescending(c => c.TieBreaker)
+                .ThenBy(c => c.Id)
+                .Take(limit)
                 .ToList();
         }
 

@@ -14,6 +14,7 @@ namespace Backend.Services.Interfaces
         Task<PlayerModel> GetPlayerStatistics(int playerId);
         Task<PlayerModel> SearchPlayerByName(string playerName);
         Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersByName(string playerName, int limit = 5);
+        Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersInDatabase(string playerName, int limit = 5);
 
         Task<ClubModel> GetClubInfo(int clubId);
         Task<LeagueModel> GetLeagueInfo(int leagueId);

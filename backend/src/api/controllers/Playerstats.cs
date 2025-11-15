@@ -118,11 +118,6 @@ namespace backend.api.controllers.playerStats
                 }
 
                 string trimmedName = name.Trim();
-                if (trimmedName.Length < 3)
-                {
-                    return BadRequest("Player name must be at least 3 characters long");
-                }
-
                 int sanitizedLimit = Math.Clamp(limit, 1, 20);
                 IEnumerable<PlayerSearchResultModel> suggestions = await _footballService.SearchPlayersByName(trimmedName, sanitizedLimit);
                 return Ok(suggestions);
@@ -136,6 +131,38 @@ namespace backend.api.controllers.playerStats
                 Console.WriteLine($"ERROR in SearchPlayerSuggestions: {ex.Message}");
                 Console.WriteLine($"Stack trace: {ex.StackTrace}");
                 return BadRequest($"Error searching for player suggestions: {ex.Message}");
+            }
+        }
+
+        [HttpGet("search/local")]
+        public async Task<IActionResult> SearchPlayersInDatabase([FromQuery] string name, [FromQuery] int limit = 5)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    return BadRequest("Player name is required");
+                }
+
+                string trimmedName = name.Trim();
+                if (trimmedName.Length < 2)
+                {
+                    return BadRequest("Player name must be at least 2 characters long");
+                }
+
+                int sanitizedLimit = Math.Clamp(limit, 1, 20);
+                IEnumerable<PlayerSearchResultModel> results = await _footballService.SearchPlayersInDatabase(trimmedName, sanitizedLimit);
+                return Ok(results);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"ERROR in SearchPlayersInDatabase: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                return BadRequest($"Error searching local players: {ex.Message}");
             }
         }
     }

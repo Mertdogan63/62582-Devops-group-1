@@ -82,5 +82,10 @@ namespace backend.api.services
         {
             return await _playerService.SearchPlayersByName(playerName, limit);
         }
+
+        public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersInDatabase(string playerName, int limit = 5)
+        {
+            return await _playerService.SearchPlayersInDatabase(playerName, limit);
+        }
     }
 }
