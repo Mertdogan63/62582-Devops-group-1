@@ -58,13 +58,13 @@ namespace backend.db
                 // One-to-one relationship with Club
                 entity.HasOne(p => p.Club)
                     .WithMany()
-                    .HasForeignKey("ClubId")
+                    .HasForeignKey(p => p.ClubId)
                     .IsRequired(false);
 
                 // One-to-one relationship with League
                 entity.HasOne(p => p.League)
                     .WithMany()
-                    .HasForeignKey("LeagueId")
+                    .HasForeignKey(p => p.LeagueId)
                     .IsRequired(false);
 
                 // One-to-many relationship with Transfers

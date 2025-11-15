@@ -45,6 +45,8 @@ namespace backend.db.Models.Player
         public string LatestContractExtension { get; set; } = string.Empty;
 
         // Navigation Properties
+        public string? ClubId { get; set; }
+        public int? LeagueId { get; set; }
         public ClubModel Club { get; set; } = new();
         public LeagueModel League { get; set; } = new();
         public List<TransferModel> Transfers { get; set; } = new List<TransferModel>();

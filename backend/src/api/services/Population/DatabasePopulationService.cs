@@ -1,5 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Linq;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -13,55 +16,224 @@ using backend.db.Models.League;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using Microsoft.EntityFrameworkCore;
 
-namespace backend.test.connection
+namespace backend.api.services.Population
 {
     /// <summary>
-    /// Tests to discover how many football players are available in the external API
+    /// Service responsible for populating the local database with leagues, clubs, and players from the external API
     /// </summary>
-    public class PlayerCountTest
+    public class DatabasePopulationService
     {
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _config;
         private readonly APIService _apiService;
         private readonly string _url;
-        private readonly ApplicationDbContext? _dbContext;
+        private readonly ApplicationDbContext _dbContext;
         private readonly FootballPlayerService _footballPlayerService;
 
-        public PlayerCountTest(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext = null)
+        public DatabasePopulationService(IHttpClientFactory httpClientFactory, IConfiguration config, ApplicationDbContext dbContext, FootballPlayerService footballPlayerService)
         {
-            _httpClient = httpClient;
+            _httpClient = httpClientFactory.CreateClient();
             _config = config;
             _apiService = new APIService(_httpClient, _config);
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
             _dbContext = dbContext;
-            _footballPlayerService = new FootballPlayerService(_httpClient, _config);
+            _footballPlayerService = footballPlayerService;
+        }
+
+        public async Task<int> PopulateLeaguesAsync(int limit = 100)
+        {
+            Console.WriteLine($"🌍 Fetching leagues from API (batch size {limit})...");
+            int offset = 0;
+            int totalCount = int.MaxValue;
+            int totalProcessed = 0;
+
+            do
+            {
+                string url = $"https://{_url}/leagues?limit={limit}&offset={offset}";
+                HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+                HttpResponseMessage response = await _httpClient.SendAsync(request);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    Console.WriteLine($"⚠️  League fetch failed at offset {offset}: {response.StatusCode}");
+                    break;
+                }
+
+                string json = await response.Content.ReadAsStringAsync();
+                using JsonDocument doc = JsonDocument.Parse(json);
+                JsonElement root = doc.RootElement;
+
+                if (!root.TryGetProperty("data", out JsonElement data) || data.ValueKind != JsonValueKind.Array || data.GetArrayLength() == 0)
+                {
+                    Console.WriteLine("ℹ️  No league data returned in this batch.");
+                    break;
+                }
+
+                int savedThisBatch = 0;
+                foreach (JsonElement leagueElement in data.EnumerateArray())
+                {
+                    if (!leagueElement.TryGetProperty("id", out JsonElement idProp))
+                    {
+                        continue;
+                    }
+
+                    int leagueId = 0;
+                    if (idProp.ValueKind == JsonValueKind.Number)
+                    {
+                        leagueId = idProp.GetInt32();
+                    }
+                    else if (idProp.ValueKind == JsonValueKind.String)
+                    {
+                        int.TryParse(idProp.GetString(), out leagueId);
+                    }
+                    string leagueName = leagueElement.TryGetProperty("name", out JsonElement nameProp) ? nameProp.GetString() ?? string.Empty : string.Empty;
+                    string leagueLogo = leagueElement.TryGetProperty("logo", out JsonElement logoProp) ? logoProp.GetString() ?? string.Empty : string.Empty;
+
+                    if (leagueId == 0 || string.IsNullOrWhiteSpace(leagueName))
+                    {
+                        continue;
+                    }
+
+                    LeagueModel? existing = await _dbContext.Leagues.FindAsync(leagueId);
+                    if (existing == null)
+                    {
+                        LeagueModel league = new LeagueModel
+                        {
+                            leagueID = leagueId,
+                            leagueName = leagueName,
+                            leagueLogo = leagueLogo
+                        };
+                        _dbContext.Leagues.Add(league);
+                    }
+                    else
+                    {
+                        existing.leagueName = leagueName;
+                        if (!string.IsNullOrEmpty(leagueLogo))
+                        {
+                            existing.leagueLogo = leagueLogo;
+                        }
+                    }
+                    savedThisBatch++;
+                }
+
+                await _dbContext.SaveChangesAsync();
+                totalProcessed += savedThisBatch;
+
+                totalCount = GetTotalCountFromPagination(root, totalCount);
+                offset += limit;
+
+                if (savedThisBatch < limit && offset >= totalCount)
+                {
+                    break;
+                }
+
+            } while (offset < totalCount);
+
+            Console.WriteLine($"✅ Saved/updated {totalProcessed:N0} leagues.");
+            return totalProcessed;
+        }
+
+        public async Task<int> PopulateClubsAsync(int limit = 500)
+        {
+            Console.WriteLine($"🏟️  Fetching clubs from API (batch size {limit})...");
+            int offset = 0;
+            int totalCount = int.MaxValue;
+            int totalProcessed = 0;
+
+            do
+            {
+                string url = $"https://{_url}/teams?limit={limit}&offset={offset}";
+                HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+                HttpResponseMessage response = await _httpClient.SendAsync(request);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    Console.WriteLine($"⚠️  Club fetch failed at offset {offset}: {response.StatusCode}");
+                    break;
+                }
+
+                string json = await response.Content.ReadAsStringAsync();
+                using JsonDocument doc = JsonDocument.Parse(json);
+                JsonElement root = doc.RootElement;
+
+                if (!root.TryGetProperty("data", out JsonElement data) || data.ValueKind != JsonValueKind.Array || data.GetArrayLength() == 0)
+                {
+                    Console.WriteLine("ℹ️  No club data returned in this batch.");
+                    break;
+                }
+
+                int savedThisBatch = 0;
+                foreach (JsonElement clubElement in data.EnumerateArray())
+                {
+                    string clubId = ExtractClubId(clubElement);
+                    string clubName = clubElement.TryGetProperty("name", out JsonElement nameProp) ? nameProp.GetString() ?? string.Empty : string.Empty;
+                    string clubLogo = clubElement.TryGetProperty("logo", out JsonElement logoProp) ? logoProp.GetString() ?? string.Empty : string.Empty;
+
+                    if (string.IsNullOrWhiteSpace(clubId) || string.IsNullOrWhiteSpace(clubName))
+                    {
+                        continue;
+                    }
+
+                    ClubModel? existing = await _dbContext.Clubs.FindAsync(clubId);
+                    if (existing == null)
+                    {
+                        ClubModel club = new ClubModel
+                        {
+                            clubID = clubId,
+                            clubName = clubName,
+                            clubLogo = clubLogo
+                        };
+                        _dbContext.Clubs.Add(club);
+                    }
+                    else
+                    {
+                        existing.clubName = clubName;
+                        if (!string.IsNullOrEmpty(clubLogo))
+                        {
+                            existing.clubLogo = clubLogo;
+                        }
+                    }
+
+                    savedThisBatch++;
+                }
+
+                await _dbContext.SaveChangesAsync();
+                totalProcessed += savedThisBatch;
+
+                totalCount = GetTotalCountFromPagination(root, totalCount);
+                offset += limit;
+
+                if (savedThisBatch < limit && offset >= totalCount)
+                {
+                    break;
+                }
+
+            } while (offset < totalCount);
+
+            Console.WriteLine($"✅ Saved/updated {totalProcessed:N0} clubs.");
+            return totalProcessed;
         }
 
         /// <summary>
         /// Fetches all players from the API using pagination, saves them to the database, and returns the count
         /// Automatically resumes from where it left off based on current database player count
         /// </summary>
-        public async Task<PlayerCountResult> FetchPlayerCount()
+        public async Task<PlayerPopulationResult> PopulatePlayersAsync(int limit = 1000, int? maxPlayers = null, int detailDelayMs = 500)
         {
-            PlayerCountResult result = new PlayerCountResult
+            PlayerPopulationResult result = new PlayerPopulationResult
             {
                 Success = true,
                 PlayerCount = 0,
                 SavedCount = 0
             };
 
-            int limit = 1000;
             int totalCount = 0;
             int batchNumber = 0;
             
             // Check how many players we already have in the database
-            int existingPlayerCount = 0;
-            if (_dbContext != null)
-            {
-                existingPlayerCount = await _dbContext.Players.CountAsync();
-                Console.WriteLine($"📊 Current players in database: {existingPlayerCount:N0}");
-            }
+            int existingPlayerCount = await _dbContext.Players.CountAsync();
+            Console.WriteLine($"📊 Current players in database: {existingPlayerCount:N0}");
 
             // Make a quick initial request to get the total count
             string initialUrl = $"https://{_url}/players?limit=1&offset=0";
@@ -80,19 +252,25 @@ namespace backend.test.connection
             totalCount = GetTotalCountFromResponse(initialJson);
             Console.WriteLine($"📊 Total players available in API: {totalCount:N0}");
 
+            // Determine total target based on optional limit
+            int targetTotal = maxPlayers.HasValue
+                ? Math.Min(totalCount, existingPlayerCount + Math.Max(0, maxPlayers.Value))
+                : totalCount;
+
             // Calculate starting offset based on existing player count
             int offset = existingPlayerCount;
 
             // Check if we need to fetch anything
-            if (existingPlayerCount >= totalCount)
+            if (existingPlayerCount >= targetTotal)
             {
-                Console.WriteLine($"✅ Database is already up to date! ({existingPlayerCount:N0}/{totalCount:N0} players)");
+                Console.WriteLine($"✅ Database is already up to date! ({existingPlayerCount:N0}/{targetTotal:N0} players)");
                 result.PlayerCount = existingPlayerCount;
                 result.SavedCount = 0;
+                result.Messages.Add("Database already contains the requested number of players.");
                 return result;
             }
 
-            int playersToFetch = totalCount - existingPlayerCount;
+            int playersToFetch = targetTotal - existingPlayerCount;
             Console.WriteLine($"🚀 Resuming from offset {offset:N0} - Need to fetch {playersToFetch:N0} more players");
             Console.WriteLine($"📦 Fetching in batches of {limit}...\n");
 
@@ -113,6 +291,7 @@ namespace backend.test.connection
                     {
                         result.Success = false;
                         result.ErrorMessage = $"Failed with status code: {response.StatusCode} at offset {offset}";
+                        result.Messages.Add(result.ErrorMessage);
                         Console.WriteLine($"❌ {result.ErrorMessage}");
                         break;
                     }
@@ -123,15 +302,16 @@ namespace backend.test.connection
                     int batchCount = CountPlayersInResponse(json);
                     result.PlayerCount += batchCount;
 
-                    // Save players to database if dbContext is available
-                    if (_dbContext != null && batchCount > 0)
+                    // Save players to database if there is data
+                    if (batchCount > 0)
                     {
-                        int saved = await SavePlayersToDatabase(json);
+                        int saved = await SavePlayersToDatabase(json, detailDelayMs);
                         result.SavedCount += saved;
                     }
 
                     int currentTotal = existingPlayerCount + result.SavedCount;
-                    Console.WriteLine($"✅ Batch {batchNumber} complete - Offset: {offset:N0}, Fetched: {batchCount}, Total in DB: {currentTotal:N0}/{totalCount:N0} ({(double)currentTotal / totalCount * 100:F1}%)");
+                    double progress = (double)currentTotal / targetTotal;
+                    Console.WriteLine($"✅ Batch {batchNumber:D3}: {currentTotal:N0}/{targetTotal:N0} players ({progress * 100:F1}%)");
 
                     offset += limit;
 
@@ -149,10 +329,10 @@ namespace backend.test.connection
                     continue;
                 }
 
-            } while (offset < totalCount && totalCount > 0);
+            } while (offset < targetTotal && targetTotal > 0);
 
             Console.WriteLine($"\n🎉 Pagination complete! Total fetched: {result.PlayerCount:N0}, Total saved: {result.SavedCount:N0}");
-            Console.WriteLine($"📊 Final database count: {existingPlayerCount + result.SavedCount:N0}/{totalCount:N0}");
+            Console.WriteLine($"📊 Final database count: {existingPlayerCount + result.SavedCount:N0}/{targetTotal:N0}");
 
             return result;
         }
@@ -187,7 +367,7 @@ namespace backend.test.connection
         /// <summary>
         /// Parses player data from JSON and saves to database
         /// </summary>
-        private async Task<int> SavePlayersToDatabase(string json)
+        private async Task<int> SavePlayersToDatabase(string json, int detailDelayMs)
         {
             try
             {
@@ -302,13 +482,13 @@ namespace backend.test.connection
                 {
                     foreach (var club in uniqueClubs.Values)
                     {
-                        var existing = await _dbContext!.Clubs.FindAsync(club.clubID);
+                        var existing = await _dbContext.Clubs.FindAsync(club.clubID);
                         if (existing == null)
                         {
                             _dbContext.Clubs.Add(club);
                         }
                     }
-                    await _dbContext!.SaveChangesAsync();
+                    await _dbContext.SaveChangesAsync();
                     _dbContext.ChangeTracker.Clear();
                 }
 
@@ -317,13 +497,13 @@ namespace backend.test.connection
                 {
                     foreach (var league in uniqueLeagues.Values)
                     {
-                        var existing = await _dbContext!.Leagues.FindAsync(league.leagueID);
+                        var existing = await _dbContext.Leagues.FindAsync(league.leagueID);
                         if (existing == null)
                         {
                             _dbContext.Leagues.Add(league);
                         }
                     }
-                    await _dbContext!.SaveChangesAsync();
+                    await _dbContext.SaveChangesAsync();
                     _dbContext.ChangeTracker.Clear();
                 }
 
@@ -334,7 +514,7 @@ namespace backend.test.connection
                 {
                     try
                     {
-                        var existingPlayer = await _dbContext!.Players.FindAsync(player.Id);
+                        var existingPlayer = await _dbContext.Players.FindAsync(player.Id);
                         if (existingPlayer == null)
                         {
                             // Add the player
@@ -385,11 +565,11 @@ namespace backend.test.connection
                 }
 
                 // Save all players
-                await _dbContext!.SaveChangesAsync();
+                await _dbContext.SaveChangesAsync();
 
                 if (playersToEnrich.Count > 0)
                 {
-                    await SyncPlayerDetailsForIds(playersToEnrich);
+                    await SyncPlayerDetailsForIds(playersToEnrich, detailDelayMs);
                 }
 
                 return savedCount;
@@ -399,6 +579,64 @@ namespace backend.test.connection
                 Console.WriteLine($"❌ Error saving players to database: {ex.Message}");
                 return 0;
             }
+        }
+
+        public async Task<DatabasePopulationResult> PopulateDatabaseAsync(DatabasePopulationOptions? options = null)
+        {
+            options ??= new DatabasePopulationOptions();
+            DatabasePopulationResult result = new DatabasePopulationResult
+            {
+                Success = true
+            };
+
+            if (options.RefreshLeagues)
+            {
+                result.LeaguesProcessed = await PopulateLeaguesAsync();
+            }
+
+            if (options.RefreshClubs)
+            {
+                result.ClubsProcessed = await PopulateClubsAsync();
+            }
+
+            if (options.PopulatePlayers)
+            {
+                result.PlayerResult = await PopulatePlayersAsync(options.PlayerBatchSize, options.PlayerLimit, options.DetailDelayMs);
+                result.Success = result.PlayerResult.Success;
+                result.Messages.AddRange(result.PlayerResult.Messages);
+            }
+
+            return result;
+        }
+
+        private string ExtractClubId(JsonElement clubElement)
+        {
+            if (clubElement.TryGetProperty("id", out JsonElement idProp))
+            {
+                if (idProp.ValueKind == JsonValueKind.Number)
+                {
+                    return idProp.GetInt32().ToString();
+                }
+                if (idProp.ValueKind == JsonValueKind.String)
+                {
+                    return idProp.GetString() ?? string.Empty;
+                }
+            }
+
+            return string.Empty;
+        }
+
+        private int GetTotalCountFromPagination(JsonElement root, int fallbackValue)
+        {
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("pagination", out JsonElement pagination))
+            {
+                if (pagination.TryGetProperty("totalCount", out JsonElement totalCountElement) && totalCountElement.ValueKind == JsonValueKind.Number)
+                {
+                    return totalCountElement.GetInt32();
+                }
+            }
+
+            return fallbackValue;
         }
 
         /// <summary>
@@ -412,13 +650,6 @@ namespace backend.test.connection
                 Success = true,
                 DelayBetweenRequestsMs = Math.Max(0, delayBetweenRequestsMs)
             };
-
-            if (_dbContext == null)
-            {
-                result.Success = false;
-                result.ErrorMessage = "Database context is required to sync player details.";
-                return result;
-            }
 
             await EnsurePlayerDetailSchemaAsync();
 
@@ -475,11 +706,6 @@ namespace backend.test.connection
 
         private async Task EnsurePlayerDetailSchemaAsync()
         {
-            if (_dbContext == null)
-            {
-                return;
-            }
-
             string[] playerColumnStatements = new[]
             {
                 @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""FullName"" text NOT NULL DEFAULT '';",
@@ -568,11 +794,6 @@ namespace backend.test.connection
 
         private async Task SaveDetailedPlayerAsync(PlayerModel mappedPlayer)
         {
-            if (_dbContext == null)
-            {
-                return;
-            }
-
             PlayerModel? existingPlayer = await _dbContext.Players
                 .Include(p => p.Rumours)
                 .Include(p => p.RelatedNews)
@@ -620,11 +841,6 @@ namespace backend.test.connection
 
         private void ReplaceRumours(PlayerModel player, IEnumerable<PlayerRumourModel> rumours)
         {
-            if (_dbContext == null)
-            {
-                return;
-            }
-
             player.Rumours ??= new List<PlayerRumourModel>();
 
             if (player.Rumours.Count > 0)
@@ -648,11 +864,6 @@ namespace backend.test.connection
 
         private void ReplaceRelatedNews(PlayerModel player, IEnumerable<PlayerNewsModel> articles)
         {
-            if (_dbContext == null)
-            {
-                return;
-            }
-
             player.RelatedNews ??= new List<PlayerNewsModel>();
 
             if (player.RelatedNews.Count > 0)
@@ -675,11 +886,6 @@ namespace backend.test.connection
 
         private void ReplaceMarketValueHistory(PlayerModel player, IEnumerable<MarketValueHistoryModel> historyItems)
         {
-            if (_dbContext == null)
-            {
-                return;
-            }
-
             player.MarketValueHistory ??= new List<MarketValueHistoryModel>();
 
             if (player.MarketValueHistory.Count > 0)
@@ -704,7 +910,7 @@ namespace backend.test.connection
 
         private async Task AssignClubAsync(PlayerModel player, ClubModel? incomingClub)
         {
-            if (_dbContext == null || incomingClub == null)
+            if (incomingClub == null)
             {
                 return;
             }
@@ -740,11 +946,12 @@ namespace backend.test.connection
             }
 
             player.Club = existingClub;
+            player.ClubId = existingClub.clubID;
         }
 
         private async Task AssignLeagueAsync(PlayerModel player, LeagueModel? incomingLeague)
         {
-            if (_dbContext == null || incomingLeague == null)
+            if (incomingLeague == null)
             {
                 return;
             }
@@ -780,6 +987,7 @@ namespace backend.test.connection
             }
 
             player.League = existingLeague;
+            player.LeagueId = existingLeague.leagueID;
         }
 
         private string GenerateClubKey(string clubName)
@@ -843,10 +1051,26 @@ namespace backend.test.connection
         }
     }
 
-    /// <summary>
-    /// Result of the player count test
-    /// </summary>
-    public class PlayerCountResult
+    public class DatabasePopulationResult
+    {
+        public bool Success { get; set; }
+        public int LeaguesProcessed { get; set; }
+        public int ClubsProcessed { get; set; }
+        public PlayerPopulationResult? PlayerResult { get; set; }
+        public List<string> Messages { get; set; } = new();
+    }
+
+    public class DatabasePopulationOptions
+    {
+        public bool RefreshLeagues { get; set; } = true;
+        public bool RefreshClubs { get; set; } = true;
+        public bool PopulatePlayers { get; set; } = true;
+        public int PlayerBatchSize { get; set; } = 1000;
+        public int? PlayerLimit { get; set; }
+        public int DetailDelayMs { get; set; } = 500;
+    }
+
+    public class PlayerPopulationResult
     {
         public bool Success { get; set; }
         public int PlayerCount { get; set; }
@@ -854,11 +1078,9 @@ namespace backend.test.connection
         public int StatusCode { get; set; }
         public string Url { get; set; } = string.Empty;
         public string? ErrorMessage { get; set; }
+        public List<string> Messages { get; set; } = new();
     }
 
-    /// <summary>
-    /// Result object for the player detail sync operation
-    /// </summary>
     public class PlayerDetailsSyncResult
     {
         public bool Success { get; set; }

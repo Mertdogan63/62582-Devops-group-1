@@ -1,11 +1,15 @@
 ﻿using backend.api.services.helper.Club;
 using backend.api.services.helper.FootballPlayer;
 using backend.api.services.helper.League;
+using backend.api.services.Population;
 using backend.db;
-using backend.test.connection;
 using DotNetEnv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Net.Http;
 
 // Load environment variables from .env file (if present)
 Env.Load();
@@ -20,13 +24,21 @@ IConfigurationRoot configuration = new ConfigurationBuilder()
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient.*", LogLevel.Warning);
+
 // Configure PostgreSQL Database
-string connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING")
+string connectionString = Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING")
+    ?? builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseNpgsql(connectionString));
+{
+    options.UseNpgsql(connectionString);
+    options.ConfigureWarnings(w => w.Ignore(RelationalEventId.CommandExecuted));
+});
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -44,9 +56,10 @@ builder.Services.AddCors(options => {
 });
 
 // Add HttpClient to dependency injection
-builder.Services.AddHttpClient<ClubService>();
-builder.Services.AddHttpClient<FootballPlayerService>();
-builder.Services.AddHttpClient<LeagueService>();
+builder.Services.AddHttpClient<ClubService>().ConfigureQuietHttpClient();
+builder.Services.AddHttpClient<FootballPlayerService>().ConfigureQuietHttpClient();
+builder.Services.AddHttpClient<LeagueService>().ConfigureQuietHttpClient();
+builder.Services.AddScoped<DatabasePopulationService>();
 
 // Register the main service interface
 builder.Services.AddScoped<Backend.Services.Interfaces.IHightlyFootballService, backend.api.services.HightlyFootballService>();
@@ -58,72 +71,6 @@ Console.WriteLine("================================");
 using HttpClient httpClient = new HttpClient();
 HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
 await test.TestPlayerStats();
-
-// Run Player Count Test to see how many players are available in the API
-Console.WriteLine("\n" + new string('=', 80));
-Console.WriteLine("🔄 RUNNING PLAYER COUNT TEST");
-Console.WriteLine(new string('=', 80));
-
-try
-{
-    // Note: This runs before the app is built, so we need to manually create the DbContext
-    // Check environment variable first (for Docker), then fall back to appsettings.json
-    string testConnectionString = Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING")
-        ?? configuration.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
-
-    Console.WriteLine($"📊 Connecting to database: {testConnectionString.Split(';')[0]}");
-
-    DbContextOptionsBuilder<ApplicationDbContext> optionsBuilder = new DbContextOptionsBuilder<ApplicationDbContext>();
-    optionsBuilder.UseNpgsql(testConnectionString);
-
-    using (ApplicationDbContext dbContext = new ApplicationDbContext(optionsBuilder.Options))
-    {
-        // Ensure database is created (with retry for Docker scenarios)
-        int retries = 5;
-        while (retries > 0)
-        {
-            try
-            {
-                Console.WriteLine($"🔌 Attempting to connect to database (retries left: {retries})...");
-                await dbContext.Database.EnsureCreatedAsync();
-                Console.WriteLine("✅ Database connection successful!");
-                break;
-            }
-            catch (Exception ex)
-            {
-                retries--;
-                if (retries == 0)
-                {
-                    Console.WriteLine($"❌ Failed to connect to database after multiple attempts: {ex.Message}");
-                    throw;
-                }
-                Console.WriteLine($"⚠️  Database not ready, retrying in 2 seconds... ({ex.Message})");
-                await Task.Delay(2000);
-            }
-        }
-
-        Console.WriteLine("🌐 Fetching players from API...");
-        PlayerCountTest playerCountTest = new PlayerCountTest(httpClient, configuration, dbContext);
-        PlayerCountResult playerCountResult = await playerCountTest.FetchPlayerCount();
-
-        if (playerCountResult.Success)
-        {
-            Console.WriteLine($"✅ SUCCESS: Found {playerCountResult.PlayerCount} players, saved {playerCountResult.SavedCount} to database");
-        }
-        else
-        {
-            Console.WriteLine($"❌ FAILED: {playerCountResult.ErrorMessage}");
-        }
-    }
-}
-catch (Exception ex)
-{
-    Console.WriteLine($"❌ Player Count Test failed with error: {ex.Message}");
-    Console.WriteLine($"   Stack trace: {ex.StackTrace}");
-}
-
-Console.WriteLine(new string('=', 80) + "\n");
 
 // Track whether HTTPS is enabled
 bool isHttpsEnabled = false;
@@ -153,6 +100,82 @@ builder.WebHost.ConfigureKestrel(options => {
 });
 WebApplication app = builder.Build();
 
+bool runPopulationOnStartup =
+    string.Equals(Environment.GetEnvironmentVariable("ENABLE_DB_POPULATION_ON_STARTUP"), "true", StringComparison.OrdinalIgnoreCase) ||
+    builder.Configuration.GetValue<bool>("EnableDatabasePopulationOnStartup");
+
+if (runPopulationOnStartup)
+{
+    Console.WriteLine("\n" + new string('=', 80));
+    Console.WriteLine("🔄 POPULATING DATABASE");
+    Console.WriteLine(new string('=', 80));
+
+    try
+    {
+        using IServiceScope scope = app.Services.CreateScope();
+        ApplicationDbContext scopedDbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        DatabasePopulationService populationService = scope.ServiceProvider.GetRequiredService<DatabasePopulationService>();
+
+        int retries = 5;
+        bool abortedForAuthFailure = false;
+        while (retries > 0)
+        {
+            try
+            {
+                Console.WriteLine($"🔌 Attempting to connect to database (retries left: {retries})...");
+                await scopedDbContext.Database.EnsureCreatedAsync();
+                Console.WriteLine("✅ Database connection successful!");
+                break;
+            }
+            catch (Exception ex)
+            {
+                if (IsAuthenticationFailure(ex))
+                {
+                    Console.WriteLine("❌ Database population aborted: PostgreSQL rejected the supplied credentials (error 28P01).");
+                    Console.WriteLine("   Update DATABASE_CONNECTION_STRING/DefaultConnection or disable population via ENABLE_DB_POPULATION_ON_STARTUP=false.");
+                    abortedForAuthFailure = true;
+                    break;
+                }
+
+                retries--;
+                if (retries == 0)
+                {
+                    Console.WriteLine($"❌ Failed to connect to database after multiple attempts: {ex.Message}");
+                    throw;
+                }
+                Console.WriteLine($"⚠️  Database not ready, retrying in 2 seconds... ({ex.Message})");
+                await Task.Delay(2000);
+            }
+        }
+
+        if (!abortedForAuthFailure)
+        {
+            DatabasePopulationResult populationResult = await populationService.PopulateDatabaseAsync();
+            if (populationResult.Success)
+            {
+                Console.WriteLine($"✅ Database population completed. Leagues: {populationResult.LeaguesProcessed}, Clubs: {populationResult.ClubsProcessed}, Players saved: {populationResult.PlayerResult?.SavedCount ?? 0}");
+            }
+            else
+            {
+                Console.WriteLine("⚠️  Database population completed with warnings.");
+            }
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"❌ Database population failed with error: {ex.Message}");
+        Console.WriteLine($"   Stack trace: {ex.StackTrace}");
+    }
+
+    Console.WriteLine(new string('=', 80) + "\n");
+}
+else
+{
+    Console.WriteLine("\n" + new string('=', 80));
+    Console.WriteLine("ℹ️  Database population skipped (ENABLE_DB_POPULATION_ON_STARTUP not enabled).");
+    Console.WriteLine(new string('=', 80) + "\n");
+}
+
 if (app.Environment.IsDevelopment()) {
     app.UseSwagger();
     app.UseSwaggerUI();
@@ -177,3 +200,30 @@ Console.WriteLine($"Backend server is running on {protocol}://localhost:5000");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
 app.Run();
 Console.ReadKey();
+
+static bool IsAuthenticationFailure(Exception? ex)
+{
+    if (ex == null)
+    {
+        return false;
+    }
+
+    if (ex.Message.Contains("28P01", StringComparison.OrdinalIgnoreCase))
+    {
+        return true;
+    }
+
+    return IsAuthenticationFailure(ex.InnerException);
+}
+
+internal static class HttpClientBuilderExtensions
+{
+    public static IHttpClientBuilder ConfigureQuietHttpClient(this IHttpClientBuilder builder)
+    {
+        builder.ConfigureHttpMessageHandlerBuilder(b =>
+        {
+            b.AdditionalHandlers.Clear();
+        });
+        return builder;
+    }
+}

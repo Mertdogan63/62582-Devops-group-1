@@ -138,11 +138,8 @@ namespace backend.api.services.helper.FootballPlayer {
             HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
             HttpResponseMessage response = await _httpClient.SendAsync(request);
 
-            Console.WriteLine($"[DEBUG] Statistics API response status: {response.StatusCode}");
-
             if (response.IsSuccessStatusCode) {
                 string json = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"[DEBUG] Statistics API response: {json.Substring(0, Math.Min(200, json.Length))}...");
 
                 try {
                     FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
@@ -163,11 +160,9 @@ namespace backend.api.services.helper.FootballPlayer {
                                 player.League.leagueName = leagueName;
                             }
                         }
-                    } else {
-                        Console.WriteLine("[DEBUG] No competition data found in statistics response");
                     }
                 } catch (Exception ex) {
-                    Console.WriteLine($"Warning: Could not parse player statistics: {ex.Message}");
+                    Console.WriteLine($"Warning: Could not parse player statistics for player {playerId}: {ex.Message}");
                 }
             } else {
                 Console.WriteLine($"[DEBUG] Failed to fetch statistics for player {playerId}");
