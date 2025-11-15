@@ -27,4 +27,8 @@ backend/obj/project.nuget.cache
 
 backend/HTTPS-SETUP.md
 
+# Idea
+.idea/
+settings.local*
+
 /TestResults/
