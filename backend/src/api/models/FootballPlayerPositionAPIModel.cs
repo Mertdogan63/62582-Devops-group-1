@@ -6,5 +6,8 @@ namespace DevopsGroup1ProjectBackend.DTOs.PlayerPosition
     {
         [JsonPropertyName("main")]
         public string Main { get; set; } = string.Empty;
+
+        [JsonPropertyName("secondary")]
+        public string Secondary { get; set; } = string.Empty;
     }
 }

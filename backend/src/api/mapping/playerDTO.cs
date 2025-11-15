@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using backend.db.Models.Club;
 using backend.db.Models.Player;
 using backend.db.Models.Transfer;
@@ -42,18 +43,81 @@ namespace Backend.api.mapping.player
                 TransferDate = t.TransferDate
             }).ToList() ?? new List<TransferModel>();
 
+            List<PlayerRumourModel> rumours = new List<PlayerRumourModel>();
+            if (apiResponse.Rumours?.Current != null)
+            {
+                rumours.AddRange(apiResponse.Rumours.Current.Select(r => new PlayerRumourModel
+                {
+                    PlayerId = apiResponse.Id,
+                    Club = r.Club,
+                    RumourDate = r.RumourDate,
+                    TransferProbability = r.TransferProbability,
+                    IsCurrent = true
+                }));
+            }
+
+            if (apiResponse.Rumours?.Historical != null)
+            {
+                rumours.AddRange(apiResponse.Rumours.Historical.Select(r => new PlayerRumourModel
+                {
+                    PlayerId = apiResponse.Id,
+                    Club = r.Club,
+                    RumourDate = r.RumourDate,
+                    TransferProbability = r.TransferProbability,
+                    IsCurrent = false
+                }));
+            }
+
+            List<PlayerNewsModel> relatedNews = apiResponse.RelatedNews?.Select(n => new PlayerNewsModel
+            {
+                PlayerId = apiResponse.Id,
+                Url = n.Url,
+                Date = n.Date,
+                Title = n.Title
+            }).ToList() ?? new List<PlayerNewsModel>();
+
+            List<MarketValueHistoryModel> marketValueHistory = apiResponse.MarketValue?.Select(m => new MarketValueHistoryModel
+            {
+                PlayerId = apiResponse.Id,
+                RecordedDate = m.RecordedDate,
+                Club = m.Club,
+                Value = m.Value,
+                Age = m.Age,
+                Currency = m.Currency
+            }).ToList() ?? new List<MarketValueHistoryModel>();
+
+            string resolvedFullName = !string.IsNullOrWhiteSpace(apiResponse.FullName)
+                ? apiResponse.FullName
+                : apiResponse.Profile?.FullName ?? apiResponse.Name ?? "Unknown";
+
             return Task.FromResult(new PlayerModel
             {
                 Id = apiResponse.Id,
                 Name = apiResponse.Name ?? "Unknown",
+                FullName = resolvedFullName,
+                LogoUrl = apiResponse.Logo ?? string.Empty,
                 Age = age,
                 Height = apiResponse.Profile?.Height ?? "N/A",
+                BirthDate = apiResponse.Profile?.BirthDate ?? string.Empty,
+                DeathDate = apiResponse.Profile?.DeathDate ?? string.Empty,
+                BirthPlace = apiResponse.Profile?.BirthPlace ?? string.Empty,
+                Citizenship = apiResponse.Profile?.Citizenship ?? string.Empty,
                 Nationality = apiResponse.Profile?.Citizenship ?? "Unknown",
+                Foot = apiResponse.Profile?.Foot ?? string.Empty,
                 MarketValue = marketValueString,
                 Position = apiResponse.Profile?.Position?.Main ?? "Unknown",
+                MainPosition = apiResponse.Profile?.Position?.Main ?? string.Empty,
+                SecondaryPosition = apiResponse.Profile?.Position?.Secondary ?? string.Empty,
+                CurrentClub = apiResponse.Profile?.Club?.Current ?? string.Empty,
+                JoinedClubAt = apiResponse.Profile?.Club?.JoinedAt ?? string.Empty,
+                ContractExpiry = apiResponse.Profile?.Club?.ContractExpiry ?? string.Empty,
+                LatestContractExtension = apiResponse.Profile?.Club?.LatestContractExtension ?? string.Empty,
                 Club = new ClubModel { clubName = apiResponse.Profile?.Club?.Current ?? "Unknown" },
                 Transfers = transfers,
-                LatestTransfer = transfers.FirstOrDefault() // Most recent transfer
+                LatestTransfer = transfers.FirstOrDefault(), // Most recent transfer
+                Rumours = rumours,
+                RelatedNews = relatedNews,
+                MarketValueHistory = marketValueHistory
             });
         }
 

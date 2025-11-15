@@ -20,6 +20,9 @@ namespace backend.db
         public DbSet<ClubModel> Clubs { get; set; }
         public DbSet<LeagueModel> Leagues { get; set; }
         public DbSet<TransferModel> Transfers { get; set; }
+        public DbSet<PlayerRumourModel> PlayerRumours { get; set; }
+        public DbSet<PlayerNewsModel> PlayerNews { get; set; }
+        public DbSet<MarketValueHistoryModel> MarketValueHistory { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -75,6 +78,24 @@ namespace backend.db
                     .WithOne()
                     .HasForeignKey<PlayerModel>("LatestTransferId")
                     .IsRequired(false);
+
+                // One-to-many relationship with Rumours
+                entity.HasMany(p => p.Rumours)
+                    .WithOne()
+                    .HasForeignKey(r => r.PlayerId)
+                    .IsRequired(true);
+
+                // One-to-many relationship with RelatedNews
+                entity.HasMany(p => p.RelatedNews)
+                    .WithOne()
+                    .HasForeignKey(n => n.PlayerId)
+                    .IsRequired(true);
+
+                // One-to-many relationship with MarketValueHistory
+                entity.HasMany(p => p.MarketValueHistory)
+                    .WithOne()
+                    .HasForeignKey(m => m.PlayerId)
+                    .IsRequired(true);
             });
         }
     }

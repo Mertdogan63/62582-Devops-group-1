@@ -2,6 +2,8 @@ using System.Text.Json.Serialization;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerMarketValue;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerProfile;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer;
+using DevopsGroup1ProjectBackend.DTOs.PlayerRelatedNews;
+using DevopsGroup1ProjectBackend.DTOs.PlayerRumours;
 
 namespace DevopsGroup1ProjectBackend.DTOs.FootballPlayer
 {
@@ -15,6 +17,9 @@ namespace DevopsGroup1ProjectBackend.DTOs.FootballPlayer
         
         [JsonPropertyName("fullName")]
         public string FullName { get; set; } = string.Empty;
+
+        [JsonPropertyName("logo")]
+        public string Logo { get; set; } = string.Empty;
         
         [JsonPropertyName("profile")]
         public FootballPlayerProfileAPIModel Profile { get; set; } = new();
@@ -24,5 +29,11 @@ namespace DevopsGroup1ProjectBackend.DTOs.FootballPlayer
         
         [JsonPropertyName("marketValue")]
         public List<FootballPlayerMarketValueAPIModel> MarketValue { get; set; } = new List<FootballPlayerMarketValueAPIModel>();
+
+        [JsonPropertyName("rumours")]
+        public PlayerRumoursAPIModel Rumours { get; set; } = new();
+
+        [JsonPropertyName("relatedNews")]
+        public List<PlayerRelatedNewsAPIModel> RelatedNews { get; set; } = new();
     }
 }
