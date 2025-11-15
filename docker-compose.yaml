@@ -1,8 +1,8 @@
 services:
   # PostgreSQL Database Service
-  postgres:
+  db:
     image: postgres:16-alpine
-    container_name: footdle-postgres
+    container_name: footdle-db
     environment:
       POSTGRES_DB: football_db
       POSTGRES_USER: postgres
@@ -21,22 +21,22 @@ services:
     restart: unless-stopped
 
   # Backend API Service
-  backend:
+  api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: footdle-backend
+    container_name: footdle-api
     ports:
       - "5000:5000"
     environment:
       - ASPNETCORE_ENVIRONMENT=production
       - API_FOOTBALL_KEY=${API_FOOTBALL_KEY}
       - API_URL=${API_URL}
-      - DATABASE_CONNECTION_STRING=Host=postgres;Port=5432;Database=football_db;Username=postgres;Password=${dbPassword}
+      - DATABASE_CONNECTION_STRING=Host=db;Port=5432;Database=football_db;Username=postgres;Password=${dbPassword}
     env_file:
       - .env
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
     restart: unless-stopped
     networks:

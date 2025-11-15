@@ -62,11 +62,14 @@ The application uses PostgreSQL as its database.
 The docker-compose.yaml includes both the backend and PostgreSQL database:
 
 ```bash
-# Start both PostgreSQL and backend services
+# Start both PostgreSQL and API services
 docker-compose up -d
 
 # Or start just PostgreSQL
-docker-compose up -d postgres
+docker-compose up -d db
+
+# Or start just the API
+docker-compose up -d api
 
 # Verify services are running
 docker-compose ps
