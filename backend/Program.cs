@@ -1,7 +1,9 @@
 ﻿using backend.api.services.helper.Club;
 using backend.api.services.helper.FootballPlayer;
 using backend.api.services.helper.League;
+using backend.db;
 using DotNetEnv;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
 // Load environment variables from .env file (if present)
@@ -16,6 +18,15 @@ IConfigurationRoot configuration = new ConfigurationBuilder()
 	.Build();
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+// Configure PostgreSQL Database
+string connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseNpgsql(connectionString));
+
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();

@@ -41,7 +41,9 @@ A .NET 8.0 backend service that provides comprehensive football player statistic
 
 ### Prerequisites
 - .NET 8.0 SDK
+- PostgreSQL 16 (or Docker for running PostgreSQL in a container)
 - Highlightly Football API key
+- Entity Framework Core tools (install with `dotnet tool install --global dotnet-ef`)
 
 ### Configuration
 Set up your API credentials in `appsettings.json` or environment variables:
@@ -50,6 +52,55 @@ Set up your API credentials in `appsettings.json` or environment variables:
   "API_FOOTBALL_KEY": "your-api-key-here",
   "API_URL": "football-highlights-api.p.rapidapi.com"
 }
+```
+
+### Database Setup
+
+The application uses PostgreSQL as its database.
+
+#### Option 1: Using Docker Compose (Recommended)
+The docker-compose.yaml includes both the backend and PostgreSQL database:
+
+```bash
+# Start both PostgreSQL and backend services
+docker-compose up -d
+
+# Or start just PostgreSQL
+docker-compose up -d postgres
+
+# Verify services are running
+docker-compose ps
+```
+
+#### Option 2: Using Local PostgreSQL
+If you have PostgreSQL installed locally, make sure it's running on port 5432.
+
+#### Database Configuration
+The connection string is configured in `appsettings.json` and can be overridden using the `DATABASE_CONNECTION_STRING` environment variable (already set in `.env` file).
+
+Default connection settings:
+- Host: localhost
+- Port: 5432
+- Database: football_db
+- Username: postgres
+- Password: (configured in `.env` file)
+
+#### Running Migrations
+After starting the database, create and apply migrations:
+
+```bash
+cd backend
+
+# Create initial migration
+dotnet ef migrations add InitialCreate
+
+# Update database
+dotnet ef database update
+```
+
+If you don't have the EF Core tools installed globally:
+```bash
+dotnet tool install --global dotnet-ef
 ```
 
 ### Running the Application
@@ -131,6 +182,9 @@ backend/
 ## Technologies Used
 - ASP.NET Core 8.0
 - C# 12
+- Entity Framework Core 8.0
+- PostgreSQL 16
+- Npgsql (PostgreSQL provider for EF Core)
 - System.Text.Json for JSON serialization
 - HttpClient for external API calls
 - Highlightly Football API

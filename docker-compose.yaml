@@ -1,4 +1,25 @@
 services:
+  # PostgreSQL Database Service
+  postgres:
+    image: postgres:16-alpine
+    container_name: footdle-postgres
+    environment:
+      POSTGRES_DB: football_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${dbPassword}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - footdle-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   # Backend API Service
   backend:
     build:
@@ -8,11 +29,15 @@ services:
     ports:
       - "5000:5000"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_ENVIRONMENT=production
       - API_FOOTBALL_KEY=${API_FOOTBALL_KEY}
       - API_URL=${API_URL}
+      - DATABASE_CONNECTION_STRING=Host=postgres;Port=5432;Database=football_db;Username=postgres;Password=${dbPassword}
     env_file:
       - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - footdle-network
@@ -22,6 +47,11 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+
+volumes:
+  postgres_data:
+    driver: local
+
 networks:
   footdle-network:
     driver: bridge
