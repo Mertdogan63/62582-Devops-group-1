@@ -165,7 +165,7 @@ namespace backend.api.services.helper.FootballPlayer {
                     Console.WriteLine($"Warning: Could not parse player statistics for player {playerId}: {ex.Message}");
                 }
             } else {
-                Console.WriteLine($"[DEBUG] Failed to fetch statistics for player {playerId}");
+                Console.WriteLine($"Warning: Failed to fetch statistics for player {playerId} (status: {response.StatusCode})");
             }
 
             return player;

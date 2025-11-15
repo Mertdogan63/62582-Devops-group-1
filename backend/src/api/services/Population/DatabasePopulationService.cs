@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Linq;
@@ -6,6 +7,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using backend.api.services.helper.api;
 using backend.api.services.helper.FootballPlayer;
 using backend.db;
@@ -219,7 +221,13 @@ namespace backend.api.services.Population
         /// Fetches all players from the API using pagination, saves them to the database, and returns the count
         /// Automatically resumes from where it left off based on current database player count
         /// </summary>
-        public async Task<PlayerPopulationResult> PopulatePlayersAsync(int limit = 1000, int? maxPlayers = null, int detailDelayMs = 500)
+        public async Task<PlayerPopulationResult> PopulatePlayersAsync(
+            int limit = 1000,
+            int? maxPlayers = null,
+            int detailDelayMs = 250,
+            bool enrichDetails = true,
+            bool includeStatistics = true,
+            int detailConcurrency = 4)
         {
             PlayerPopulationResult result = new PlayerPopulationResult
             {
@@ -230,6 +238,17 @@ namespace backend.api.services.Population
 
             int totalCount = 0;
             int batchNumber = 0;
+            detailConcurrency = Math.Clamp(detailConcurrency, 1, 16);
+            bool shouldEnrich = enrichDetails && detailConcurrency > 0;
+
+            if (!shouldEnrich)
+            {
+                result.Messages.Add("Detailed player enrichment disabled for this run.");
+            }
+            else if (!includeStatistics)
+            {
+                result.Messages.Add("Player enrichment running without statistics (league info may be incomplete).");
+            }
             
             // Check how many players we already have in the database
             int existingPlayerCount = await _dbContext.Players.CountAsync();
@@ -305,7 +324,7 @@ namespace backend.api.services.Population
                     // Save players to database if there is data
                     if (batchCount > 0)
                     {
-                        int saved = await SavePlayersToDatabase(json, detailDelayMs);
+                        int saved = await SavePlayersToDatabase(json, detailDelayMs, shouldEnrich, includeStatistics, detailConcurrency);
                         result.SavedCount += saved;
                     }
 
@@ -367,7 +386,12 @@ namespace backend.api.services.Population
         /// <summary>
         /// Parses player data from JSON and saves to database
         /// </summary>
-        private async Task<int> SavePlayersToDatabase(string json, int detailDelayMs)
+        private async Task<int> SavePlayersToDatabase(
+            string json,
+            int detailDelayMs,
+            bool enrichDetails,
+            bool includeStatistics,
+            int detailConcurrency)
         {
             try
             {
@@ -531,7 +555,8 @@ namespace backend.api.services.Population
                             }
 
                             savedCount++;
-                            playersToEnrich.Add(player.Id);
+                            if (enrichDetails)
+                                playersToEnrich.Add(player.Id);
                         }
                         else
                         {
@@ -555,7 +580,8 @@ namespace backend.api.services.Population
                             existingPlayer.ContractExpiry = player.ContractExpiry;
                             existingPlayer.LatestContractExtension = player.LatestContractExtension;
                             savedCount++;
-                            playersToEnrich.Add(player.Id);
+                            if (enrichDetails)
+                                playersToEnrich.Add(player.Id);
                         }
                     }
                     catch (Exception ex)
@@ -567,9 +593,9 @@ namespace backend.api.services.Population
                 // Save all players
                 await _dbContext.SaveChangesAsync();
 
-                if (playersToEnrich.Count > 0)
+                if (enrichDetails && playersToEnrich.Count > 0)
                 {
-                    await SyncPlayerDetailsForIds(playersToEnrich, detailDelayMs);
+                    await SyncPlayerDetailsForIds(playersToEnrich, includeStatistics, detailConcurrency, detailDelayMs);
                 }
 
                 return savedCount;
@@ -601,7 +627,13 @@ namespace backend.api.services.Population
 
             if (options.PopulatePlayers)
             {
-                result.PlayerResult = await PopulatePlayersAsync(options.PlayerBatchSize, options.PlayerLimit, options.DetailDelayMs);
+                result.PlayerResult = await PopulatePlayersAsync(
+                    options.PlayerBatchSize,
+                    options.PlayerLimit,
+                    options.DetailDelayMs,
+                    options.EnrichPlayerDetails,
+                    options.IncludeStatistics,
+                    options.DetailConcurrency);
                 result.Success = result.PlayerResult.Success;
                 result.Messages.AddRange(result.PlayerResult.Messages);
             }
@@ -643,7 +675,11 @@ namespace backend.api.services.Population
         /// Fetches detailed profile information for every player in the database (or an optional subset)
         /// and persists extended data like rumours, related news, and market value history
         /// </summary>
-        public async Task<PlayerDetailsSyncResult> SyncPlayerDetails(int? maxPlayers = null, int delayBetweenRequestsMs = 500)
+        public async Task<PlayerDetailsSyncResult> SyncPlayerDetails(
+            int? maxPlayers = null,
+            int delayBetweenRequestsMs = 500,
+            bool includeStatistics = true,
+            int detailConcurrency = 4)
         {
             PlayerDetailsSyncResult result = new PlayerDetailsSyncResult
             {
@@ -651,6 +687,11 @@ namespace backend.api.services.Population
                 DelayBetweenRequestsMs = Math.Max(0, delayBetweenRequestsMs)
             };
 
+            detailConcurrency = Math.Clamp(detailConcurrency, 1, 16);
+            if (!includeStatistics)
+            {
+                result.Messages.Add("Statistics were skipped for this sync.");
+            }
             await EnsurePlayerDetailSchemaAsync();
 
             List<int> playerIds = await _dbContext.Players
@@ -671,36 +712,52 @@ namespace backend.api.services.Population
             }
 
             result.TotalPlayersQueued = playerIds.Count;
-            Console.WriteLine($"🔁 Syncing detailed player info for {result.TotalPlayersQueued:N0} players...");
+            Console.WriteLine($"🔁 Syncing detailed player info for {result.TotalPlayersQueued:N0} players (concurrency {detailConcurrency})...");
 
-            foreach (int playerId in playerIds)
+            List<PlayerDetailFetchResult> fetchedPlayers = await FetchDetailedPlayersAsync(
+                playerIds,
+                includeStatistics,
+                detailConcurrency,
+                result.DelayBetweenRequestsMs);
+
+            int progressLogInterval = Math.Max(1, result.TotalPlayersQueued / 20);
+            foreach (PlayerDetailFetchResult fetch in fetchedPlayers)
             {
                 result.ProcessedPlayers++;
-                Console.WriteLine($"🔍 Processing player {playerId} ({result.ProcessedPlayers}/{result.TotalPlayersQueued})");
 
-                try
+                if (fetch.Player != null)
                 {
-                    PlayerModel detailedPlayer = await _footballPlayerService.GetPlayerStatistics(playerId);
-                    await SaveDetailedPlayerAsync(detailedPlayer);
-                    result.UpdatedPlayers++;
-                    Console.WriteLine($"   ✅ Saved details for {detailedPlayer.FullName} ({playerId})");
+                    try
+                    {
+                        await SaveDetailedPlayerAsync(fetch.Player);
+                        result.UpdatedPlayers++;
+                    }
+                    catch (Exception ex)
+                    {
+                        result.FailedPlayers++;
+                        result.Success = false;
+                        result.Errors.Add($"Player {fetch.PlayerId}: {ex.Message}");
+                        result.FailedPlayerIds.Add(fetch.PlayerId);
+                    }
                 }
-                catch (Exception ex)
+                else
                 {
                     result.FailedPlayers++;
                     result.Success = false;
-                    result.Errors.Add($"Player {playerId}: {ex.Message}");
-                    result.FailedPlayerIds.Add(playerId);
-                    Console.WriteLine($"   ❌ Failed to sync player {playerId}: {ex.Message}");
+                    string error = fetch.Error ?? "Unknown error fetching details";
+                    result.Errors.Add($"Player {fetch.PlayerId}: {error}");
+                    result.FailedPlayerIds.Add(fetch.PlayerId);
                 }
 
-                if (result.DelayBetweenRequestsMs > 0 && result.ProcessedPlayers < result.TotalPlayersQueued)
+                if (result.ProcessedPlayers % progressLogInterval == 0 || result.ProcessedPlayers == result.TotalPlayersQueued)
                 {
-                    await Task.Delay(result.DelayBetweenRequestsMs);
+                    double progress = (double)result.ProcessedPlayers / result.TotalPlayersQueued;
+                    Console.WriteLine($"   Progress: {result.ProcessedPlayers:N0}/{result.TotalPlayersQueued:N0} ({progress * 100:F1}%)");
                 }
             }
 
             Console.WriteLine($"📦 Player detail sync complete. Updated: {result.UpdatedPlayers}, Failed: {result.FailedPlayers}");
+            result.SkippedPlayers = Math.Max(0, result.TotalPlayersQueued - result.UpdatedPlayers - result.FailedPlayers);
             return result;
         }
 
@@ -769,25 +826,70 @@ namespace backend.api.services.Population
             await _dbContext.Database.ExecuteSqlRawAsync(@"CREATE INDEX IF NOT EXISTS ""IX_MarketValueHistory_PlayerId"" ON ""MarketValueHistory"" (""PlayerId"");");
         }
 
-        private async Task SyncPlayerDetailsForIds(IEnumerable<int> playerIds, int delayBetweenRequestsMs = 0)
+        private async Task SyncPlayerDetailsForIds(
+            IEnumerable<int> playerIds,
+            bool includeStatistics,
+            int detailConcurrency,
+            int delayBetweenRequestsMs = 0)
         {
-            HashSet<int> uniqueIds = new HashSet<int>(playerIds);
+            List<PlayerDetailFetchResult> fetchedPlayers = await FetchDetailedPlayersAsync(
+                playerIds,
+                includeStatistics,
+                detailConcurrency,
+                delayBetweenRequestsMs);
 
-            foreach (int playerId in uniqueIds)
+            foreach (PlayerDetailFetchResult fetch in fetchedPlayers.Where(f => f.Player != null))
             {
+                await SaveDetailedPlayerAsync(fetch.Player!);
+            }
+        }
+
+        private async Task<List<PlayerDetailFetchResult>> FetchDetailedPlayersAsync(
+            IEnumerable<int> playerIds,
+            bool includeStatistics,
+            int detailConcurrency,
+            int delayBetweenRequestsMs)
+        {
+            List<int> ids = playerIds.Distinct().ToList();
+            if (ids.Count == 0)
+            {
+                return new List<PlayerDetailFetchResult>();
+            }
+
+            detailConcurrency = Math.Clamp(detailConcurrency, 1, 16);
+            SemaphoreSlim throttler = new SemaphoreSlim(detailConcurrency);
+            ConcurrentBag<PlayerDetailFetchResult> bag = new ConcurrentBag<PlayerDetailFetchResult>();
+            List<Task> fetchTasks = new List<Task>();
+
+            foreach (int id in ids)
+            {
+                fetchTasks.Add(FetchAsync(id));
+            }
+
+            await Task.WhenAll(fetchTasks);
+            return bag.OrderBy(r => r.PlayerId).ToList();
+
+            async Task FetchAsync(int playerId)
+            {
+                await throttler.WaitAsync();
                 try
                 {
-                    PlayerModel detailedPlayer = await _footballPlayerService.GetPlayerStatistics(playerId);
-                    await SaveDetailedPlayerAsync(detailedPlayer);
+                    PlayerModel detailedPlayer = includeStatistics
+                        ? await _footballPlayerService.GetPlayerStatistics(playerId)
+                        : await _footballPlayerService.GetPlayerStats(playerId);
+                    bag.Add(new PlayerDetailFetchResult(playerId, detailedPlayer, null));
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"⚠️  Failed to enrich player {playerId}: {ex.Message}");
+                    bag.Add(new PlayerDetailFetchResult(playerId, null, ex.Message));
                 }
-
-                if (delayBetweenRequestsMs > 0)
+                finally
                 {
-                    await Task.Delay(delayBetweenRequestsMs);
+                    if (delayBetweenRequestsMs > 0)
+                    {
+                        await Task.Delay(delayBetweenRequestsMs);
+                    }
+                    throttler.Release();
                 }
             }
         }
@@ -1067,7 +1169,10 @@ namespace backend.api.services.Population
         public bool PopulatePlayers { get; set; } = true;
         public int PlayerBatchSize { get; set; } = 1000;
         public int? PlayerLimit { get; set; }
-        public int DetailDelayMs { get; set; } = 500;
+        public int DetailDelayMs { get; set; } = 250;
+        public bool EnrichPlayerDetails { get; set; } = false;
+        public bool IncludeStatistics { get; set; } = false;
+        public int DetailConcurrency { get; set; } = 4;
     }
 
     public class PlayerPopulationResult
@@ -1094,5 +1199,19 @@ namespace backend.api.services.Population
         public List<string> Errors { get; set; } = new();
         public List<string> Messages { get; set; } = new();
         public string? ErrorMessage { get; set; }
+    }
+
+    internal sealed class PlayerDetailFetchResult
+    {
+        public int PlayerId { get; }
+        public PlayerModel? Player { get; }
+        public string? Error { get; }
+
+        public PlayerDetailFetchResult(int playerId, PlayerModel? player, string? error)
+        {
+            PlayerId = playerId;
+            Player = player;
+            Error = error;
+        }
     }
 }
