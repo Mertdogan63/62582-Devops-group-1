@@ -43,8 +43,15 @@ namespace backend.api.services.Population
             _footballPlayerService = footballPlayerService;
         }
 
-        public async Task<int> PopulateLeaguesAsync(int limit = 100)
+        public async Task<int> PopulateLeaguesAsync(bool forceRefresh = false, int limit = 100)
         {
+            if (!forceRefresh && await _dbContext.Leagues.AnyAsync())
+            {
+                int count = await _dbContext.Leagues.CountAsync();
+                Console.WriteLine($"ℹ️ Leagues already populated ({count:N0}). Skipping refresh.");
+                return count;
+            }
+
             Console.WriteLine($"🌍 Fetching leagues from API (batch size {limit})...");
             int offset = 0;
             int totalCount = int.MaxValue;
@@ -136,8 +143,15 @@ namespace backend.api.services.Population
             return totalProcessed;
         }
 
-        public async Task<int> PopulateClubsAsync(int limit = 500)
+        public async Task<int> PopulateClubsAsync(bool forceRefresh = false, int limit = 500)
         {
+            if (!forceRefresh && await _dbContext.Clubs.AnyAsync())
+            {
+                int count = await _dbContext.Clubs.CountAsync();
+                Console.WriteLine($"ℹ️ Clubs already populated ({count:N0}). Skipping refresh.");
+                return count;
+            }
+
             Console.WriteLine($"🏟️  Fetching clubs from API (batch size {limit})...");
             int offset = 0;
             int totalCount = int.MaxValue;
@@ -617,12 +631,12 @@ namespace backend.api.services.Population
 
             if (options.RefreshLeagues)
             {
-                result.LeaguesProcessed = await PopulateLeaguesAsync();
+                result.LeaguesProcessed = await PopulateLeaguesAsync(options.ForceLeagueRefresh);
             }
 
             if (options.RefreshClubs)
             {
-                result.ClubsProcessed = await PopulateClubsAsync();
+                result.ClubsProcessed = await PopulateClubsAsync(options.ForceClubRefresh);
             }
 
             if (options.PopulatePlayers)
@@ -1166,6 +1180,8 @@ namespace backend.api.services.Population
     {
         public bool RefreshLeagues { get; set; } = true;
         public bool RefreshClubs { get; set; } = true;
+        public bool ForceLeagueRefresh { get; set; } = false;
+        public bool ForceClubRefresh { get; set; } = false;
         public bool PopulatePlayers { get; set; } = true;
         public int PlayerBatchSize { get; set; } = 1000;
         public int? PlayerLimit { get; set; }
