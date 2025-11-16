@@ -18,6 +18,7 @@ using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer;
 using DevopsGroup1ProjectBackend.DTOs.League;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace backend.api.services.helper.FootballPlayer {
     public class FootballPlayerService {
@@ -455,10 +456,25 @@ namespace backend.api.services.helper.FootballPlayer {
             string searchLower = sanitizedName.ToLowerInvariant();
             string pattern = $"%{sanitizedName}%";
 
-            List<PlayerModel> matches = await _dbContext.Players
-                .Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.FullName, pattern))
-                .Take(Math.Max(limit * 4, 20))
-                .ToListAsync();
+            List<PlayerModel> matches;
+
+            try
+            {
+                matches = await _dbContext.Players
+                    .Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.FullName, pattern))
+                    .Take(Math.Max(limit * 4, 20))
+                    .ToListAsync();
+            }
+            catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("⚠️  Local player table not found yet (relation \"Players\"). Falling back to API suggestions.");
+                return new List<PlayerSearchCandidate>();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"⚠️  Failed to query local player cache: {ex.Message}");
+                return new List<PlayerSearchCandidate>();
+            }
 
             if (matches.Count == 0) {
                 return new List<PlayerSearchCandidate>();

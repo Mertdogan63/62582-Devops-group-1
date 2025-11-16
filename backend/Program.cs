@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net.Http;
+using Npgsql;
 
 // Load environment variables from .env file (if present)
 LoadEnvFromKnownLocations();
@@ -54,6 +55,9 @@ if (!string.IsNullOrEmpty(dbPassword))
 
 connectionString ??= builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string for PostgreSQL not found (set dbPassword in .env or configure appsettings).");
+
+NpgsqlConnectionStringBuilder connectionBuilder = new(connectionString);
+Console.WriteLine($"ℹ️  Using PostgreSQL at {connectionBuilder.Host}:{connectionBuilder.Port} (database: {connectionBuilder.Database}).");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
@@ -195,6 +199,8 @@ else
     Console.WriteLine("\n" + new string('=', 80));
     Console.WriteLine("ℹ️  Database population skipped (ENABLE_DB_POPULATION_ON_STARTUP not enabled).");
     Console.WriteLine(new string('=', 80) + "\n");
+
+    await EnsureDatabaseCreatedAsync(app);
 }
 
 if (app.Environment.IsDevelopment()) {
@@ -219,6 +225,23 @@ Console.WriteLine("================================");
 string protocol = isHttpsEnabled ? "https" : "http";
 Console.WriteLine($"Backend server is running on {protocol}://localhost:5000");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
+
+static async Task EnsureDatabaseCreatedAsync(WebApplication app)
+{
+    try
+    {
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        ApplicationDbContext scopedDbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Console.WriteLine("🔌 Ensuring database schema exists...");
+        await scopedDbContext.Database.EnsureCreatedAsync();
+        Console.WriteLine("✅ Database schema verified.");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"❌ Failed to verify database schema: {ex.Message}");
+        throw;
+    }
+}
 
 // Helper to locate .env whether running via docker or dotnet run
 void LoadEnvFromKnownLocations()

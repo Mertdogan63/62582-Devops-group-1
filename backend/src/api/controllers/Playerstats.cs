@@ -3,8 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Backend.Services.Interfaces;
 using backend.db.Models.Player;
 using backend.db.Models.TransferHistoryResponse;
-
-
+using Npgsql;
 
 namespace backend.api.controllers.playerStats
 {
@@ -121,6 +120,11 @@ namespace backend.api.controllers.playerStats
                 int sanitizedLimit = Math.Clamp(limit, 1, 20);
                 IEnumerable<PlayerSearchResultModel> suggestions = await _footballService.SearchPlayersByName(trimmedName, sanitizedLimit);
                 return Ok(suggestions);
+            }
+            catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("⚠️  Players table not found. Returning empty suggestions until the database is built.");
+                return Ok(Array.Empty<PlayerSearchResultModel>());
             }
             catch (ArgumentException ex)
             {
