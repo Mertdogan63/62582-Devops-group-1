@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net.Http;
 
 // Load environment variables from .env file (if present)
-Env.Load();
+LoadEnvFromKnownLocations();
 
 // Build configuration from appsettings and environment variables so tests can read API keys/URLs
 IConfigurationRoot configuration = new ConfigurationBuilder()
@@ -26,13 +26,34 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
-builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
-builder.Logging.AddFilter("System.Net.Http.HttpClient.*", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Debug);
+builder.Logging.AddFilter("System.Net.Http.HttpClient.*", LogLevel.Debug);
 
 // Configure PostgreSQL Database
-string connectionString = Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING")
-    ?? builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+string? connectionString = null;
+string? dbPassword = Environment.GetEnvironmentVariable("dbPassword");
+string? dbPortRaw = Environment.GetEnvironmentVariable("dbPort");
+bool runningInContainer = string.Equals(
+    Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+
+if (!string.IsNullOrEmpty(dbPassword))
+{
+    int.TryParse(dbPortRaw, out int hostPort);
+    if (hostPort <= 0)
+    {
+        hostPort = 5432;
+    }
+
+    string host = runningInContainer ? "db" : "localhost";
+    int port = runningInContainer ? 5432 : hostPort;
+
+    connectionString = $"Host={host};Port={port};Database=football_db;Username=postgres;Password={dbPassword}";
+}
+
+connectionString ??= builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string for PostgreSQL not found (set dbPassword in .env or configure appsettings).");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
@@ -132,7 +153,7 @@ if (runPopulationOnStartup)
                 if (IsAuthenticationFailure(ex))
                 {
                     Console.WriteLine("❌ Database population aborted: PostgreSQL rejected the supplied credentials (error 28P01).");
-                    Console.WriteLine("   Update DATABASE_CONNECTION_STRING/DefaultConnection or disable population via ENABLE_DB_POPULATION_ON_STARTUP=false.");
+                    Console.WriteLine("   Update the dbPassword in .env or adjust the DefaultConnection entry, or disable population via ENABLE_DB_POPULATION_ON_STARTUP=false.");
                     abortedForAuthFailure = true;
                     break;
                 }
@@ -198,6 +219,44 @@ Console.WriteLine("================================");
 string protocol = isHttpsEnabled ? "https" : "http";
 Console.WriteLine($"Backend server is running on {protocol}://localhost:5000");
 Console.WriteLine("✅ Test completed. Press any key to exit...");
+
+// Helper to locate .env whether running via docker or dotnet run
+void LoadEnvFromKnownLocations()
+{
+    string currentDir = Directory.GetCurrentDirectory();
+    string baseDir = AppContext.BaseDirectory;
+
+    string[] candidates = new[]
+    {
+        Path.Combine(currentDir, ".env"),
+        Path.Combine(currentDir, "..", ".env"),
+        Path.Combine(baseDir, ".env"),
+        Path.Combine(baseDir, "..", "..", "..", ".env")
+    };
+
+    HashSet<string> visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    bool loaded = false;
+    foreach (string candidate in candidates)
+    {
+        string fullPath = Path.GetFullPath(candidate);
+        if (!visited.Add(fullPath))
+        {
+            continue;
+        }
+
+        if (File.Exists(fullPath))
+        {
+            Env.Load(fullPath);
+            loaded = true;
+            break;
+        }
+    }
+
+    if (!loaded)
+    {
+        Env.Load();
+    }
+}
 app.Run();
 Console.ReadKey();
 

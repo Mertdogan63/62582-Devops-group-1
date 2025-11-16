@@ -54,12 +54,14 @@ Set up your API credentials in `appsettings.json` or environment variables:
 }
 ```
 
+> **Note:** There is a single `.env` file in the repository root. Docker Compose consumes it automatically, and `dotnet run` loads it even when executed inside the `backend/` folder, so you never need duplicate environment files.
+
 ### Database Setup
 
 The application uses PostgreSQL as its database.
 
 #### Option 1: Using Docker Compose (Recommended)
-The docker-compose.yaml includes both the backend and PostgreSQL database:
+The docker-compose.yaml includes both the backend and PostgreSQL database. This containerised PostgreSQL instance is the **single source of truth** for the application data; even when you run `dotnet build/run` locally, the API connects to the same container via the published `localhost:5432` port.
 
 ```bash
 # Start both PostgreSQL and API services
@@ -76,14 +78,22 @@ docker-compose ps
 ```
 
 #### Option 2: Using Local PostgreSQL
-If you have PostgreSQL installed locally, make sure it's running on port 5432.
+Not recommended—keeping the Docker container running avoids confusing Rider/EF with multiple servers on the same port. If you really need a local install, stop it whenever you want to work against the Docker DB so port `5432` stays free.
 
 #### Database Configuration
-The connection string is configured in `appsettings.json` and can be overridden using the `DATABASE_CONNECTION_STRING` environment variable (already set in `.env` file).
+The `.env` file defines `dbPassword` and `dbPort`, and the backend builds its connection string dynamically from those values. When the API runs inside Docker it targets the `db` service on the internal network; when you run `dotnet run` on the host it targets `localhost:<dbPort>` (default 5432). Adjusting `dbPort` automatically updates the Compose port binding and the host-mode connection string, so every workflow keeps hitting the same Dockerised Postgres instance.
+
+```bash
+# host-mode development: run containers and then start the API locally
+docker compose up -d db     # exposes db on localhost:${dbPort:-5432}
+cd backend && dotnet run    # connects via dbPassword/dbPort from .env
+```
+
+If you need different credentials or hosts, edit `.env` (and restart the containers) so every workflow picks up the same values.
 
 Default connection settings:
 - Host: localhost
-- Port: 5432
+- Port: value of `dbPort` in `.env` (defaults to 5432)
 - Database: football_db
 - Username: postgres
 - Password: (configured in `.env` file)
