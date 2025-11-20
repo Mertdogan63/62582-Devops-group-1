@@ -7,13 +7,9 @@ using Backend.Api.Logging;
 using DotNetEnv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Npgsql;
 using Serilog;
 using Serilog.Events;
-using System.Net.Http;
 
 // Load environment variables from .env file (if present)
 LoadEnvFromKnownLocations();

@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Text.Json;
 using backend.api.services.helper.api;
 using backend.api.services.helper.JsonHelper;
@@ -11,8 +10,6 @@ using DevopsGroup1ProjectBackend.DTOs.FootballPlayerCompetitionStatistics;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.League;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace backend.api.services.helper.League

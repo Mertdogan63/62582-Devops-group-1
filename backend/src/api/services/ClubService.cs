@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Linq;
-using System.Net;
 using System.Text.Json;
 using backend.api.services.helper.api;
 using backend.api.services.helper.JsonHelper;
@@ -9,8 +7,6 @@ using backend.db;
 using backend.db.Models.Club;
 using backend.db.Models.Player;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace backend.api.services.helper.Club

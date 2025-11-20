@@ -1,13 +1,9 @@
 using Moq;
 using Moq.Protected;
 using System.Net;
-using System.Net.Http;
-using Microsoft.Extensions.Configuration;
 using backend.api.services.helper.FootballPlayer;
 using backend.api.services.helper.Club;
 using backend.api.services.helper.League;
-using backend.db;
-using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Tests.Integration
 {

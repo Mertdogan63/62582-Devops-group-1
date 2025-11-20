@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using Backend.Api.Logging;
 using Backend.Services.Interfaces;
 using backend.db.Models.Player;

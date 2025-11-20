@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Linq;
 using System.Text.RegularExpressions;
 using backend.db.Models.Club;
 using backend.db.Models.Player;

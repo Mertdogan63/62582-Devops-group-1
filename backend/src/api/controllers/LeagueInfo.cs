@@ -1,10 +1,7 @@
-using System;
-using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Services.Interfaces;
 using backend.db.Models.League;
 using Backend.Api.Logging;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace backend.api.controllers.leagueInfo

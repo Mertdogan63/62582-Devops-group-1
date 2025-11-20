@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Linq;
 using System.Net;
 using System.Text.Json;
 using Backend.Api.Logging;
@@ -17,12 +16,7 @@ using backend.db.Models.TransferHistoryResponse;
 using backend.db.Models.TransferWithClubLogos;
 using Backend.api.mapping.player;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
-using DevopsGroup1ProjectBackend.DTOs.FootballPlayerCompetitionStatistics;
-using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
-using DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer;
-using DevopsGroup1ProjectBackend.DTOs.League;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 

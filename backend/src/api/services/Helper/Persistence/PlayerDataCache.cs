@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -8,7 +7,6 @@ using backend.db.Models.League;
 using backend.db.Models.Player;
 using backend.db.Models.Transfer;
 using Microsoft.EntityFrameworkCore;
-using System.Linq;
 
 namespace backend.api.services.helper.Persistence
 {

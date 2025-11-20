@@ -1,5 +1,4 @@
 using backend.db.Models.Player;
-using backend.db.Models.Transfer;
 using Backend.api.mapping.player;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerClub;

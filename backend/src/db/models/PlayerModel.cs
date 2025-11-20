@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using backend.api.controllers.clubInfo;
 using backend.db.Models.Club;
 using backend.db.Models.League;
 using backend.db.Models.Transfer;
