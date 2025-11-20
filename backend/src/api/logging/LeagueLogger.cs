@@ -1,28 +1,27 @@
 
-namespace backend.src.api.LeagueLogging
-{   
+using System.Runtime.CompilerServices;
+
+namespace Backend.Api.Logging
+{
     public class LeagueLogger
     {
         private readonly ILogger<LeagueLogger> _logger;
 
-        public LeagueLogger(ILogger<LeagueLogger> logger)
+        public LeagueLogger(ILogger<LeagueLogger> logger) => _logger = logger;
+
+        public void LogRequest(string leagueIdentifier, string methodName, [CallerMemberName] string caller = "")
         {
-            _logger = logger;
+            _logger.LogInformation("Requesting data for league {LeagueIdentifier} via {MethodName} (caller: {Caller})", leagueIdentifier, methodName, caller);
         }
 
-        public void LogLeagueRequest(string leagueIdentifier, string methodName)
+        public void LogSuccess(string leagueIdentifier, string methodName, TimeSpan duration)
         {
-            _logger.LogInformation("Requesting data for league {LeagueIdentifier} via {MethodName}", leagueIdentifier, methodName);
+            _logger.LogInformation("Successfully retrieved data for league {LeagueIdentifier} via {MethodName} in {DurationMs}ms", leagueIdentifier, methodName, duration.TotalMilliseconds);
         }
 
-        public void LogLeagueSuccess(string leagueIdentifier, string methodName, TimeSpan duration)
+        public void LogError(string leagueIdentifier, string methodName, Exception ex)
         {
-            _logger.LogInformation("Successfully retrieved data for league {LeagueIdentifier} via {MethodName} in {Duration}ms", leagueIdentifier, methodName, duration.TotalMilliseconds);
-        }
-
-        public void LogLeagueError(string leagueIdentifier, string methodName, string errorMessage)
-        {
-            _logger.LogError("Error retrieving data for league {LeagueIdentifier} via {MethodName}: {ErrorMessage}", leagueIdentifier, methodName, errorMessage);
+            _logger.LogError(ex, "Error retrieving data for league {LeagueIdentifier} via {MethodName}: {Message}", leagueIdentifier, methodName, ex.Message);
         }
     }
 }
