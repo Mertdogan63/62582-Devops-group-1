@@ -244,7 +244,8 @@ namespace backend.api.services.Population
             int detailDelayMs = 250,
             bool enrichDetails = true,
             bool includeStatistics = true,
-            int detailConcurrency = 4)
+            int detailConcurrency = 4,
+            int batchDelayMs = 0)
         {
             PlayerPopulationResult result = new PlayerPopulationResult
             {
@@ -352,9 +353,9 @@ namespace backend.api.services.Population
                     offset += limit;
 
                     // Add a small delay to avoid overwhelming the API (respectful rate limiting)
-                    if (offset < totalCount)
+                    if (batchDelayMs > 0 && offset < totalCount)
                     {
-                        await Task.Delay(500); // 500ms delay between requests
+                        await Task.Delay(batchDelayMs);
                     }
                 }
                 catch (Exception ex)
@@ -650,7 +651,8 @@ namespace backend.api.services.Population
                     options.DetailDelayMs,
                     options.EnrichPlayerDetails,
                     options.IncludeStatistics,
-                    options.DetailConcurrency);
+                    options.DetailConcurrency,
+                    options.BatchDelayMs);
                 result.Success = result.PlayerResult.Success;
                 result.Messages.AddRange(result.PlayerResult.Messages);
             }
@@ -694,7 +696,7 @@ namespace backend.api.services.Population
         /// </summary>
         public async Task<PlayerDetailsSyncResult> SyncPlayerDetails(
             int? maxPlayers = null,
-            int delayBetweenRequestsMs = 500,
+            int delayBetweenRequestsMs = 0,
             bool includeStatistics = true,
             int detailConcurrency = 4)
         {
@@ -979,6 +981,7 @@ namespace backend.api.services.Population
         public int PlayerBatchSize { get; set; } = 1000;
         public int? PlayerLimit { get; set; }
         public int DetailDelayMs { get; set; } = 250;
+        public int BatchDelayMs { get; set; } = 500;
         public bool EnrichPlayerDetails { get; set; } = false;
         public bool IncludeStatistics { get; set; } = false;
         public int DetailConcurrency { get; set; } = 4;
