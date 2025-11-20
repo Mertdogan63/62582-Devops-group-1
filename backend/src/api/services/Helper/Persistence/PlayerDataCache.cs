@@ -173,7 +173,7 @@ namespace backend.api.services.helper.Persistence
 
         private async Task AssignClubAsync(PlayerModel player, ClubModel? incomingClub)
         {
-            string clubName = incomingClub?.clubName;
+            string? clubName = incomingClub?.clubName;
             if (string.IsNullOrWhiteSpace(clubName))
             {
                 clubName = player.CurrentClub;

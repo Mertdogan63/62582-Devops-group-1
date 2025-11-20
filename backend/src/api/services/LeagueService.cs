@@ -19,12 +19,8 @@ namespace backend.api.services.helper.League
 {
     public class LeagueService
     {
-
-        private readonly HttpRequestMessage _apiServiceHeader;
-        private readonly APIService _apiService; 
-        
+        private readonly APIService _apiService;
         private readonly HttpClient _httpClient;
-        private readonly string _apiKey;
         private readonly string _url;
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;

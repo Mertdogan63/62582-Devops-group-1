@@ -28,11 +28,8 @@ using Npgsql;
 
 namespace backend.api.services.helper.FootballPlayer {
     public class FootballPlayerService {
-        private readonly HttpRequestMessage _apiServiceHeader;
         private readonly APIService _apiService;
-
         private readonly HttpClient _httpClient;
-        private readonly string _apiKey;
         private readonly string _url;
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;
@@ -373,7 +370,7 @@ namespace backend.api.services.helper.FootballPlayer {
                     string fullNameLower = (p.FullName ?? string.Empty).ToLowerInvariant();
                     return new PlayerSearchCandidate {
                         Id = p.Id,
-                        Name = p.Name,
+                        Name = p.Name ?? string.Empty,
                         FullName = string.IsNullOrWhiteSpace(p.FullName) ? null : p.FullName,
                         LogoUrl = string.IsNullOrWhiteSpace(p.LogoUrl) ? null : p.LogoUrl,
                         Score = CalculateMatchScore(nameLower, fullNameLower, searchLower),

@@ -334,9 +334,9 @@ internal static class HttpClientBuilderExtensions
 {
     public static IHttpClientBuilder ConfigureQuietHttpClient(this IHttpClientBuilder builder)
     {
-        builder.ConfigureHttpMessageHandlerBuilder(b =>
+        builder.ConfigurePrimaryHttpMessageHandler(() =>
         {
-            b.AdditionalHandlers.Clear();
+            return new HttpClientHandler();
         });
         return builder;
     }
