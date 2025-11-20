@@ -33,12 +33,11 @@ public class HightlyFootballServiceTest
         HttpClient httpClient = new();
         FootballPlayerService service = new FootballPlayerService(httpClient, configuration);
 
+        #if DEBUG
         try
         {
-            # if DEBUG
                 int playerID = 33481;
-                
-
+            
                 Console.WriteLine($"� Testing API connection with player id: {playerID}");
                 Console.WriteLine("� Making API call...");
 
