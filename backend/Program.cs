@@ -54,18 +54,6 @@ builder.Services.AddSingleton<ClubLogger>();
 builder.Services.AddSingleton<FootballPlayerLogger>();
 builder.Services.AddSingleton<LeagueLogger>();
 
-WebApplication app = builder.Build();
-
-ILogger<Program> logger = app.Services.GetRequiredService<ILogger<Program>>();
-
-logger.LogInformation("🚀 Starting Football API Test...");
-logger.LogInformation("================================");
-
-// Provide an HttpClient and configuration to the test class (constructor expects them)
-using HttpClient httpClient = new HttpClient();
-HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
-await test.TestPlayerStats();
-
 // Track whether HTTPS is enabled
 bool isHttpsEnabled = false;
 
@@ -86,19 +74,31 @@ builder.WebHost.ConfigureKestrel(options =>
             {
                 listenOptions.UseHttps(certificatePath, certificatePassword);
                 isHttpsEnabled = true;
-                logger.LogInformation("✅ HTTPS enabled with certificate.");
+                Log.Information("✅ HTTPS enabled with certificate.");
             }
             else
             {
-                logger.LogInformation($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
+                Log.Information($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
             }
         }
         else
         {
-            logger.LogInformation("ℹ️  No HTTPS certificate configured. Running HTTP only.");
+            Log.Information("ℹ️  No HTTPS certificate configured. Running HTTP only.");
         }
     });
 });
+
+WebApplication app = builder.Build();
+
+ILogger<Program> logger = app.Services.GetRequiredService<ILogger<Program>>();
+
+logger.LogInformation("🚀 Starting Football API Test...");
+logger.LogInformation("================================");
+
+// Provide an HttpClient and configuration to the test class (constructor expects them)
+using HttpClient httpClient = new HttpClient();
+HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
+await test.TestPlayerStats();
 
 if(app.Environment.IsDevelopment())
 {
