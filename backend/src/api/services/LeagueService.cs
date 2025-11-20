@@ -81,7 +81,8 @@ namespace backend.api.services.helper.League
 
         }
 
-        LeagueAPIModel apiResponse = JsonSerializer.Deserialize<LeagueAPIModel>(source.GetRawText(), options);
+        // Attempt to deserialize the selected element
+        LeagueAPIModel? apiResponse = JsonSerializer.Deserialize<LeagueAPIModel>(source.GetRawText(), options);
 
         if (apiResponse == null)
             throw new Exception("Unable to parse league information from API response.");
