@@ -1,7 +1,10 @@
+using System;
 using System.Text.Json;
 using backend.api.services.helper.api;
 using backend.api.services.helper.JsonHelper;
 using DevopsGroup1ProjectBackend.DTOs.League;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace backend.api.services.helper.League
 {
@@ -16,24 +19,31 @@ namespace backend.api.services.helper.League
         private readonly string _url;
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;
+        private readonly ILogger<LeagueService> _logger;
 
-
-
-        public LeagueService(HttpClient httpClient, IConfiguration config)
+        public LeagueService(HttpClient httpClient, IConfiguration config, ILogger<LeagueService> logger)
         {
             _httpClient = httpClient;
             _config = config;
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
+            _logger = logger ?? NullLogger<LeagueService>.Instance;
             
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
-        
+        // Test-friendly constructor
+        public LeagueService(HttpClient httpClient, IConfiguration config)
+            : this(httpClient, config, NullLogger<LeagueService>.Instance)
+        {
+        }
+
     public async Task<LeagueAPIModel> GetLeagueInfo(string leagueName)
     {
+        _logger.LogInformation("GetLeagueInfo called for {LeagueName}", leagueName);
+
         // Using football-highlights-api to get league info
         string url = $"https://{_url}/leagues?leagueName={leagueName}&limit=1";
         
@@ -41,19 +51,18 @@ namespace backend.api.services.helper.League
         
         HttpResponseMessage response = await _httpClient.SendAsync(request);
 
+        _logger.LogInformation("External API call {Method} {Url} returned {StatusCode}", "GET", url, response.StatusCode);
+
         if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("Failed to fetch league data for {LeagueName}: {Status}", leagueName, response.StatusCode);
             throw new Exception($"Error fetching league data. Status: {response.StatusCode}");
+        }
 
         string json = await response.Content.ReadAsStringAsync();
 
-        // The API may return different shapes: an array, an object with a `response` or `data` array,
-        // or a plain object matching our `LeagueDto` DTO. System.Text.Json is case-sensitive by default
-        // and will fail if the JSON shape doesn't match the target type exactly. To be robust, try
-        // to detect common shapes and deserialize the first meaningful element.
-
         JsonSerializerOptions options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
-        
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement  root = doc.RootElement;
 
@@ -76,7 +85,12 @@ namespace backend.api.services.helper.League
         LeagueAPIModel apiResponse = JsonSerializer.Deserialize<LeagueAPIModel>(source.GetRawText(), options);
 
         if (apiResponse == null)
+        {
+            _logger.LogError("Unable to parse league information from API response for {LeagueName}", leagueName);
             throw new Exception("Unable to parse league information from API response.");
+        }
+
+        _logger.LogInformation("Successfully retrieved league info for {LeagueName} (id={LeagueId})", leagueName, apiResponse.id);
 
         // Return the DTO directly
         return apiResponse;
@@ -92,6 +106,7 @@ namespace backend.api.services.helper.League
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Could not find league ID for {LeagueName}", leagueName);
             throw new Exception($"Could not find league ID for {leagueName}: {ex.Message}");
         }
     }

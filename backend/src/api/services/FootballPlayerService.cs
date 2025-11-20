@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using backend.api.logging;
+using Backend.Api.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using backend.api.services.helper.api;
 using backend.api.services.helper.Club;
 using backend.api.services.helper.JsonHelper;
@@ -30,21 +31,28 @@ namespace backend.api.services.helper.FootballPlayer
         private readonly string _url;
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;
-        private readonly FootballApiLogger _logger;
+        private readonly FootballPlayerLogger _playerLogger;
+        private readonly ILogger<FootballPlayerService> _logger;
 
 
-
-        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ILogger<FootballPlayerService> logger)
+        public FootballPlayerService(HttpClient httpClient, IConfiguration config, FootballPlayerLogger playerLogger, ILogger<FootballPlayerService> logger)
         {
             _httpClient = httpClient;
             _config = config;
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
-            _logger = new FootballApiLogger(logger);
-            
+            _playerLogger = playerLogger ?? new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance);
+            _logger = logger ?? NullLogger<FootballPlayerService>.Instance;
+
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
+        }
+
+        // Convenience overload used by tests or manual construction when DI isn't available
+        public FootballPlayerService(HttpClient httpClient, IConfiguration config)
+            : this(httpClient, config, new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance), NullLogger<FootballPlayerService>.Instance)
+        {
         }
 
 
@@ -52,18 +60,18 @@ namespace backend.api.services.helper.FootballPlayer
     public async Task<PlayerModel> GetPlayerStats(int playerId)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        _logger.LogPlayerRequest(playerId, nameof(GetPlayerStats));
+        _playerLogger.LogPlayerRequest(playerId, nameof(GetPlayerStats));
 
         try
         {
             // Use absolute API endpoint URL
             string url = $"https://{_url}/players/{playerId}";
-            _logger.LogApiCall(url, "GET");
+            _playerLogger.LogApiCall(url, "GET");
             
             HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
             HttpResponseMessage response = await _httpClient.SendAsync(request);
             
-            _logger.LogApiResponse(url, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
+            _playerLogger.LogApiResponse(url, (int)response.StatusCode, stopwatch.ElapsedMilliseconds);
 
             if (!response.IsSuccessStatusCode)
                 throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
@@ -75,7 +83,7 @@ namespace backend.api.services.helper.FootballPlayer
 
             if (apiResponse == null || apiResponse.Length == 0)
             {
-                _logger.LogPlayerNotFound(playerId);
+                _playerLogger.LogPlayerNotFound(playerId);
                 throw new Exception("No player data found");
             }
 
@@ -137,19 +145,19 @@ namespace backend.api.services.helper.FootballPlayer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[DEBUG] club enrichment failed: {ex.Message}");
+                _logger.LogDebug(ex, "club enrichment failed for player {PlayerId}", playerId);
             }
         }
 
             stopwatch.Stop();
-            _logger.LogPlayerSuccess(playerId, nameof(GetPlayerStats), stopwatch.ElapsedMilliseconds);
+            _playerLogger.LogPlayerSuccess(playerId, nameof(GetPlayerStats), stopwatch.ElapsedMilliseconds);
             
             return player;
         }
         catch (Exception ex)
         {
             stopwatch.Stop();
-            _logger.LogPlayerError(playerId, nameof(GetPlayerStats), ex);
+            _playerLogger.LogPlayerError(playerId, nameof(GetPlayerStats), ex);
             throw;
         }
     }
@@ -172,7 +180,7 @@ namespace backend.api.services.helper.FootballPlayer
             catch (Exception ex)
             {
                 // If club logo fetch fails, continue with player data
-                Console.WriteLine($"Warning: Could not fetch club logo for {player.Club.clubName}: {ex.Message}");
+                _logger.LogWarning(ex, "Could not fetch club logo for {ClubName}", player.Club.clubName);
             }
         }
 
@@ -189,12 +197,12 @@ namespace backend.api.services.helper.FootballPlayer
             HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
             HttpResponseMessage response = await _httpClient.SendAsync(request);
 
-            Console.WriteLine($"[DEBUG] Statistics API response status: {response.StatusCode}");
+            _logger.LogDebug("Statistics API response status: {StatusCode}", response.StatusCode);
 
             if (response.IsSuccessStatusCode)
             {
                 string json = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"[DEBUG] Statistics API response: {json.Substring(0, Math.Min(200, json.Length))}...");
+                _logger.LogDebug("Statistics API response (truncated): {Preview}", json.Substring(0, Math.Min(200, json.Length)));
 
                 try
                 {
@@ -217,24 +225,24 @@ namespace backend.api.services.helper.FootballPlayer
                             }
                             catch (Exception ex)
                             {
-                                Console.WriteLine($"Warning: Could not fetch league info for {leagueName}: {ex.Message}");
+                                _logger.LogWarning(ex, "Could not fetch league info for {LeagueName}", leagueName);
                                 player.League.leagueName = leagueName;
                             }
                         }
                     }
                     else
                     {
-                        Console.WriteLine("[DEBUG] No competition data found in statistics response");
+                        _logger.LogDebug("No competition data found in statistics response for player {PlayerId}", playerId);
                     }
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Warning: Could not parse player statistics: {ex.Message}");
+                    _logger.LogWarning(ex, "Could not parse player statistics for player {PlayerId}", playerId);
                 }
             }
             else
             {
-                Console.WriteLine($"[DEBUG] Failed to fetch statistics for player {playerId}");
+                _logger.LogDebug("Failed to fetch statistics for player {PlayerId}", playerId);
             }
 
             return player;
@@ -337,7 +345,7 @@ namespace backend.api.services.helper.FootballPlayer
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Warning: Could not fetch club logo for {transfer.From}: {ex.Message}");
+            _logger.LogWarning(ex, "Could not fetch club logo for {ClubName}", transfer.From);
         }
 
         // Set "To" club details
@@ -349,7 +357,7 @@ namespace backend.api.services.helper.FootballPlayer
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Warning: Could not fetch club logo for {transfer.To}: {ex.Message}");
+            _logger.LogWarning(ex, "Could not fetch club logo for {ClubName}", transfer.To);
         }
 
         return enrichedTransfer;
