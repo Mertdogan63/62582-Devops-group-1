@@ -1,6 +1,7 @@
 using Xunit;
 using System.Net;
 using backend.db.Models.Club;
+using backend.api.services.helper.Club;
 
 namespace Backend.Tests.Integration
 {
@@ -16,7 +17,7 @@ namespace Backend.Tests.Integration
                 ""logo"": ""https://example.com/logo.png""
             }]";
 
-            var service = IntegrationTestHelper.CreateClubService(mockApiResponse);
+            ClubService service = IntegrationTestHelper.CreateClubService(mockApiResponse);
 
             // Act
             ClubModel result = await service.GetClubInfo("FC Barcelona");
@@ -37,7 +38,7 @@ namespace Backend.Tests.Integration
                 ""logo"": ""https://example.com/logo.png""
             }]";
 
-            var service = IntegrationTestHelper.CreateClubService(mockApiResponse);
+            ClubService service = IntegrationTestHelper.CreateClubService(mockApiResponse);
 
             // Act
             ClubModel result = await service.GetClubInfoById("33");

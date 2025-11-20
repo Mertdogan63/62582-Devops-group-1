@@ -16,7 +16,7 @@ namespace Backend.Tests.Integration
         /// </summary>
         private static HttpClient CreateMockHttpClient(string jsonResponse, HttpStatusCode statusCode = HttpStatusCode.OK)
         {
-            var mockHandler = new Mock<HttpMessageHandler>();
+            Mock<HttpMessageHandler> mockHandler = new Mock<HttpMessageHandler>();
             mockHandler.Protected()
                 .Setup<Task<HttpResponseMessage>>(
                     "SendAsync",
@@ -50,8 +50,8 @@ namespace Backend.Tests.Integration
         /// </summary>
         public static FootballPlayerService CreateFootballPlayerService(string jsonResponse, HttpStatusCode statusCode = HttpStatusCode.OK)
         {
-            var httpClient = CreateMockHttpClient(jsonResponse, statusCode);
-            var config = CreateMockConfiguration();
+            HttpClient httpClient = CreateMockHttpClient(jsonResponse, statusCode);
+            IConfiguration config = CreateMockConfiguration();
             return new FootballPlayerService(httpClient, config);
         }
 
@@ -60,8 +60,8 @@ namespace Backend.Tests.Integration
         /// </summary>
         public static ClubService CreateClubService(string jsonResponse, HttpStatusCode statusCode = HttpStatusCode.OK)
         {
-            var httpClient = CreateMockHttpClient(jsonResponse, statusCode);
-            var config = CreateMockConfiguration();
+            HttpClient httpClient = CreateMockHttpClient(jsonResponse, statusCode);
+            IConfiguration config = CreateMockConfiguration();
             return new ClubService(httpClient, config);
         }
 
@@ -70,8 +70,8 @@ namespace Backend.Tests.Integration
         /// </summary>
         public static LeagueService CreateLeagueService(string jsonResponse, HttpStatusCode statusCode = HttpStatusCode.OK)
         {
-            var httpClient = CreateMockHttpClient(jsonResponse, statusCode);
-            var config = CreateMockConfiguration();
+            HttpClient httpClient = CreateMockHttpClient(jsonResponse, statusCode);
+            IConfiguration config = CreateMockConfiguration();
             return new LeagueService(httpClient, config);
         }
     }

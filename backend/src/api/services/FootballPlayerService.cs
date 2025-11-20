@@ -17,6 +17,7 @@ using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer;
 using DevopsGroup1ProjectBackend.DTOs.League;
+using System.Diagnostics;
 
 namespace backend.api.services.helper.FootballPlayer
 {
@@ -57,7 +58,7 @@ namespace backend.api.services.helper.FootballPlayer
         
     public async Task<PlayerModel> GetPlayerStats(int playerId)
     {
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        Stopwatch stopwatch = Stopwatch.StartNew();
         _playerLogger.LogPlayerRequest(playerId, nameof(GetPlayerStats));
 
         try

@@ -1,6 +1,7 @@
 using backend.api.services.helper.FootballPlayer;
 using backend.db.Models.Player;
 using backend.db.Models.TransferHistoryResponse;
+using backend.db.Models.TransferWithClubLogos;
 using Microsoft.Extensions.Configuration;
 
 public class HightlyFootballServiceTest
@@ -61,7 +62,7 @@ public class HightlyFootballServiceTest
 
             Console.WriteLine("Transfer History:");
             TransferHistoryResponseModel transferHistory = await service.GetPlayerTransferHistory(playerID);
-            foreach (var transfer in transferHistory.Transfers)
+            foreach (TransferWithClubLogosModel? transfer in transferHistory.Transfers)
             {
                 Console.WriteLine($"{transfer.ToClub.Name}) {transfer.ToClub.Logo}");
             }

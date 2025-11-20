@@ -14,7 +14,7 @@ namespace Backend.Api.Middleware
 
         public async Task InvokeAsync(HttpContext context, ILogger<CorrelationIdMiddleware> logger)
         {
-            var correlationId = context.Request.Headers.ContainsKey("X-Correlation-ID")
+            String? correlationId = context.Request.Headers.ContainsKey("X-Correlation-ID")
                 ? context.Request.Headers["X-Correlation-ID"].ToString()
                 : Guid.NewGuid().ToString();
 

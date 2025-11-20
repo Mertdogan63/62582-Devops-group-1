@@ -94,7 +94,7 @@ namespace backend.api.services.helper.Club
                         JsonElement? matchedTeam = null;
 
                         // Highlightly API returns {data: [...], pagination: {...}, plan: {...}}
-                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data)
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement data)
                             && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
                         {
                             // Try to find best match from results
