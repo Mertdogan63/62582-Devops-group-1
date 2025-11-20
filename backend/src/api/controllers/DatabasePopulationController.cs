@@ -39,40 +39,6 @@ namespace backend.api.controllers.population
         }
 
         /// <summary>
-        /// Triggers a detailed player sync (profile, rumours, news, market value history)
-        /// POST /api/database/population/details
-        /// </summary>
-        [HttpPost("details")]
-        public async Task<IActionResult> SyncPlayerDetails(
-            [FromQuery] int? limit = null,
-            [FromQuery] int delayMs = 0,
-            [FromQuery] bool includeStatistics = true,
-            [FromQuery] int concurrency = 4)
-        {
-            try
-            {
-                int sanitizedDelay = Math.Clamp(delayMs, 0, 5000);
-                int? sanitizedLimit = limit.HasValue && limit.Value > 0 ? limit : null;
-                int sanitizedConcurrency = Math.Clamp(concurrency, 1, 16);
-
-                PlayerDetailsSyncResult result = await _populationService.SyncPlayerDetails(
-                    sanitizedLimit,
-                    sanitizedDelay,
-                    includeStatistics,
-                    sanitizedConcurrency);
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new
-                {
-                    success = false,
-                    error = ex.Message
-                });
-            }
-        }
-
-        /// <summary>
         /// Runs only the player population (without fetching leagues/clubs)
         /// POST /api/database/population/players
         /// </summary>

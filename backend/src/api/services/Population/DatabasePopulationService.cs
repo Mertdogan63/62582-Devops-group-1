@@ -1,22 +1,14 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Linq;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
-using System.Threading;
 using backend.api.services.helper.api;
-using backend.api.services.helper.Persistence;
-using backend.api.services.helper.FootballPlayer;
 using backend.db;
 using backend.db.Models.Player;
-using Backend.api.mapping.player;
 using backend.db.Models.Club;
 using backend.db.Models.League;
-using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.api.services.Population
@@ -31,10 +23,8 @@ namespace backend.api.services.Population
         private readonly APIService _apiService;
         private readonly string _url;
         private readonly ApplicationDbContext _dbContext;
-        private readonly FootballPlayerService _footballPlayerService;
-        private readonly PlayerDataCache? _playerCache;
 
-        public DatabasePopulationService(IHttpClientFactory httpClientFactory, IConfiguration config, ApplicationDbContext dbContext, FootballPlayerService footballPlayerService)
+        public DatabasePopulationService(IHttpClientFactory httpClientFactory, IConfiguration config, ApplicationDbContext dbContext)
         {
             _httpClient = httpClientFactory.CreateClient();
             _config = config;
@@ -42,8 +32,6 @@ namespace backend.api.services.Population
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
             _dbContext = dbContext;
-            _footballPlayerService = footballPlayerService;
-            _playerCache = dbContext != null ? new PlayerDataCache(dbContext) : null;
         }
 
         public async Task<int> PopulateLeaguesAsync(bool forceRefresh = false, int limit = 100)
@@ -392,199 +380,72 @@ namespace backend.api.services.Population
         {
             try
             {
-                await EnsurePlayerDetailSchemaAsync();
-                // Parse JSON to get player data - handle different response formats
-                FootballPlayerAPIModel[]? apiPlayers = null;
+                using JsonDocument doc = JsonDocument.Parse(json);
+                JsonElement root = doc.RootElement;
 
-                using (JsonDocument doc = JsonDocument.Parse(json))
+                JsonElement playersElement;
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement data) && data.ValueKind == JsonValueKind.Array)
                 {
-                    JsonElement root = doc.RootElement;
-
-                    // Handle different response formats
-                    if (root.ValueKind == JsonValueKind.Object)
-                    {
-                        // Check for common response wrappers
-                        if (root.TryGetProperty("data", out JsonElement data) && data.ValueKind == JsonValueKind.Array)
-                        {
-                            apiPlayers = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(data.GetRawText());
-                        }
-                        else if (root.TryGetProperty("players", out JsonElement players) && players.ValueKind == JsonValueKind.Array)
-                        {
-                            apiPlayers = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(players.GetRawText());
-                        }
-                        else if (root.TryGetProperty("results", out JsonElement results) && results.ValueKind == JsonValueKind.Array)
-                        {
-                            apiPlayers = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(results.GetRawText());
-                        }
-                    }
-                    else if (root.ValueKind == JsonValueKind.Array)
-                    {
-                        apiPlayers = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
-                    }
+                    playersElement = data;
                 }
-
-                if (apiPlayers == null || apiPlayers.Length == 0)
+                else if (root.ValueKind == JsonValueKind.Array)
+                {
+                    playersElement = root;
+                }
+                else
                 {
                     Console.WriteLine("⚠️  No player data found in API response");
                     return 0;
                 }
 
-                playerDTO mapper = new playerDTO();
-
-                // First, collect all unique clubs and leagues and save them
-                Dictionary<string, ClubModel> uniqueClubs = new Dictionary<string, ClubModel>();
-                Dictionary<int, LeagueModel> uniqueLeagues = new Dictionary<int, LeagueModel>();
-                List<PlayerModel> mappedPlayers = new List<PlayerModel>();
-
-                // Map all players and collect unique clubs/leagues
-                foreach (FootballPlayerAPIModel apiPlayer in apiPlayers)
+                if (playersElement.GetArrayLength() == 0)
                 {
-                    try
-                    {
-                        PlayerModel player = await mapper.MapToPlayerModel(apiPlayer);
-
-                        // Collect unique clubs
-                        if (!string.IsNullOrEmpty(player.Club.clubID) && !uniqueClubs.ContainsKey(player.Club.clubID))
-                        {
-                            uniqueClubs[player.Club.clubID] = new ClubModel
-                            {
-                                clubID = player.Club.clubID,
-                                clubName = player.Club.clubName,
-                                clubLogo = player.Club.clubLogo
-                            };
-                        }
-
-                        // Collect unique leagues
-                        if (player.League.leagueID > 0 && !uniqueLeagues.ContainsKey(player.League.leagueID))
-                        {
-                            uniqueLeagues[player.League.leagueID] = new LeagueModel
-                            {
-                                leagueID = player.League.leagueID,
-                                leagueName = player.League.leagueName,
-                                leagueLogo = player.League.leagueLogo
-                            };
-                        }
-
-                        // Store basic player data only (without navigation properties) but include extended profile info
-                        PlayerModel simplifiedPlayer = new PlayerModel
-                        {
-                            Id = player.Id,
-                            Name = player.Name,
-                            FullName = player.FullName,
-                            LogoUrl = player.LogoUrl,
-                            Age = player.Age,
-                            Height = player.Height,
-                            BirthDate = player.BirthDate,
-                            DeathDate = player.DeathDate,
-                            BirthPlace = player.BirthPlace,
-                            Citizenship = player.Citizenship,
-                            Nationality = player.Nationality,
-                            Foot = player.Foot,
-                            Position = player.Position,
-                            MainPosition = player.MainPosition,
-                            SecondaryPosition = player.SecondaryPosition,
-                            MarketValue = player.MarketValue,
-                            CurrentClub = player.CurrentClub,
-                            JoinedClubAt = player.JoinedClubAt,
-                            ContractExpiry = player.ContractExpiry,
-                            LatestContractExtension = player.LatestContractExtension
-                        };
-
-                        mappedPlayers.Add(simplifiedPlayer);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine($"⚠️  Error mapping player {apiPlayer.Id}: {ex.Message}");
-                    }
+                    Console.WriteLine("⚠️  Player data array empty in API response");
+                    return 0;
                 }
 
-                // Save all unique clubs first
-                if (uniqueClubs.Count > 0)
-                {
-                    foreach (var club in uniqueClubs.Values)
-                    {
-                        var existing = await _dbContext.Clubs.FindAsync(club.clubID);
-                        if (existing == null)
-                        {
-                            _dbContext.Clubs.Add(club);
-                        }
-                    }
-                    await _dbContext.SaveChangesAsync();
-                    _dbContext.ChangeTracker.Clear();
-                }
-
-                // Save all unique leagues
-                if (uniqueLeagues.Count > 0)
-                {
-                    foreach (var league in uniqueLeagues.Values)
-                    {
-                        var existing = await _dbContext.Leagues.FindAsync(league.leagueID);
-                        if (existing == null)
-                        {
-                            _dbContext.Leagues.Add(league);
-                        }
-                    }
-                    await _dbContext.SaveChangesAsync();
-                    _dbContext.ChangeTracker.Clear();
-                }
-
-                // Now save all players
                 int savedCount = 0;
-                foreach (var player in mappedPlayers)
+                foreach (JsonElement playerElement in playersElement.EnumerateArray())
                 {
                     try
                     {
-                        var existingPlayer = await _dbContext.Players.FindAsync(player.Id);
+                        int playerId = ExtractPlayerId(playerElement);
+                        if (playerId == 0)
+                        {
+                            continue;
+                        }
+
+                        string name = ExtractString(playerElement, "name") ?? string.Empty;
+                        string fullName = ExtractString(playerElement, "fullName") ?? name;
+                        string logo = ExtractString(playerElement, "logo") ?? string.Empty;
+
+                        PlayerModel? existingPlayer = await _dbContext.Players.FindAsync(playerId);
                         if (existingPlayer == null)
                         {
-                            // Add the player
-                            var playerEntry = _dbContext.Players.Add(player);
-
-                            // Detach empty Club and League to prevent tracking conflicts
-                            if (string.IsNullOrEmpty(player.Club.clubID))
+                            PlayerModel newPlayer = new PlayerModel
                             {
-                                _dbContext.Entry(player.Club).State = EntityState.Detached;
-                            }
-                            if (player.League.leagueID == 0)
-                            {
-                                _dbContext.Entry(player.League).State = EntityState.Detached;
-                            }
-
-                            savedCount++;
+                                Id = playerId,
+                                Name = name,
+                                FullName = fullName,
+                                LogoUrl = logo
+                            };
+                            _dbContext.Players.Add(newPlayer);
                         }
                         else
                         {
-                            existingPlayer.Name = player.Name;
-                            existingPlayer.FullName = player.FullName;
-                            existingPlayer.LogoUrl = player.LogoUrl;
-                            existingPlayer.Age = player.Age;
-                            existingPlayer.Height = player.Height;
-                            existingPlayer.BirthDate = player.BirthDate;
-                            existingPlayer.DeathDate = player.DeathDate;
-                            existingPlayer.BirthPlace = player.BirthPlace;
-                            existingPlayer.Citizenship = player.Citizenship;
-                            existingPlayer.Nationality = player.Nationality;
-                            existingPlayer.Foot = player.Foot;
-                            existingPlayer.MarketValue = player.MarketValue;
-                            existingPlayer.Position = player.Position;
-                            existingPlayer.MainPosition = player.MainPosition;
-                            existingPlayer.SecondaryPosition = player.SecondaryPosition;
-                            existingPlayer.CurrentClub = player.CurrentClub;
-                            existingPlayer.JoinedClubAt = player.JoinedClubAt;
-                            existingPlayer.ContractExpiry = player.ContractExpiry;
-                            existingPlayer.LatestContractExtension = player.LatestContractExtension;
-                            savedCount++;
+                            existingPlayer.Name = name;
+                            existingPlayer.FullName = fullName;
+                            existingPlayer.LogoUrl = logo;
                         }
+                        savedCount++;
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"❌ Error saving player {player.Id}: {ex.Message}");
+                        Console.WriteLine($"❌ Error saving player entry: {ex.Message}");
                     }
                 }
 
-                // Save all players
                 await _dbContext.SaveChangesAsync();
-
                 return savedCount;
             }
             catch (Exception ex)
@@ -592,6 +453,34 @@ namespace backend.api.services.Population
                 Console.WriteLine($"❌ Error saving players to database: {ex.Message}");
                 return 0;
             }
+        }
+
+        private static int ExtractPlayerId(JsonElement playerElement)
+        {
+            if (playerElement.TryGetProperty("id", out JsonElement idElement))
+            {
+                if (idElement.ValueKind == JsonValueKind.Number && idElement.TryGetInt32(out int numericId))
+                {
+                    return numericId;
+                }
+
+                if (idElement.ValueKind == JsonValueKind.String && int.TryParse(idElement.GetString(), out int parsedId))
+                {
+                    return parsedId;
+                }
+            }
+
+            return 0;
+        }
+
+        private static string? ExtractString(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out JsonElement valueElement) && valueElement.ValueKind == JsonValueKind.String)
+            {
+                return valueElement.GetString();
+            }
+
+            return null;
         }
 
         public async Task<DatabasePopulationResult> PopulateDatabaseAsync(DatabasePopulationOptions? options = null)
@@ -654,236 +543,6 @@ namespace backend.api.services.Population
 
             return fallbackValue;
         }
-
-        /// <summary>
-        /// Fetches detailed profile information for every player in the database (or an optional subset)
-        /// and persists extended data like rumours, related news, and market value history
-        /// </summary>
-        public async Task<PlayerDetailsSyncResult> SyncPlayerDetails(
-            int? maxPlayers = null,
-            int delayBetweenRequestsMs = 0,
-            bool includeStatistics = true,
-            int detailConcurrency = 4)
-        {
-            PlayerDetailsSyncResult result = new PlayerDetailsSyncResult
-            {
-                Success = true,
-                DelayBetweenRequestsMs = Math.Max(0, delayBetweenRequestsMs)
-            };
-
-            detailConcurrency = Math.Clamp(detailConcurrency, 1, 16);
-            if (!includeStatistics)
-            {
-                result.Messages.Add("Statistics were skipped for this sync.");
-            }
-            await EnsurePlayerDetailSchemaAsync();
-
-            List<int> playerIds = await _dbContext.Players
-                .OrderBy(p => p.Id)
-                .Select(p => p.Id)
-                .ToListAsync();
-
-            if (playerIds.Count == 0)
-            {
-                result.Success = false;
-                result.ErrorMessage = "No players found in the database.";
-                return result;
-            }
-
-            if (maxPlayers.HasValue && maxPlayers.Value > 0 && maxPlayers.Value < playerIds.Count)
-            {
-                playerIds = playerIds.Take(maxPlayers.Value).ToList();
-            }
-
-            result.TotalPlayersQueued = playerIds.Count;
-            Console.WriteLine($"🔁 Syncing detailed player info for {result.TotalPlayersQueued:N0} players (concurrency {detailConcurrency})...");
-
-            List<PlayerDetailFetchResult> fetchedPlayers = await FetchDetailedPlayersAsync(
-                playerIds,
-                includeStatistics,
-                detailConcurrency,
-                result.DelayBetweenRequestsMs);
-
-            int progressLogInterval = Math.Max(1, result.TotalPlayersQueued / 20);
-            foreach (PlayerDetailFetchResult fetch in fetchedPlayers)
-            {
-                result.ProcessedPlayers++;
-
-                if (fetch.Player != null)
-                {
-                    try
-                    {
-                        if (_playerCache != null && fetch.Player != null)
-                        {
-                            await _playerCache.UpsertPlayerAsync(fetch.Player);
-                        }
-                        result.UpdatedPlayers++;
-                    }
-                    catch (Exception ex)
-                    {
-                        result.FailedPlayers++;
-                        result.Success = false;
-                        result.Errors.Add($"Player {fetch.PlayerId}: {ex.Message}");
-                        result.FailedPlayerIds.Add(fetch.PlayerId);
-                    }
-                }
-                else
-                {
-                    result.FailedPlayers++;
-                    result.Success = false;
-                    string error = fetch.Error ?? "Unknown error fetching details";
-                    result.Errors.Add($"Player {fetch.PlayerId}: {error}");
-                    result.FailedPlayerIds.Add(fetch.PlayerId);
-                }
-
-                if (result.ProcessedPlayers % progressLogInterval == 0 || result.ProcessedPlayers == result.TotalPlayersQueued)
-                {
-                    double progress = (double)result.ProcessedPlayers / result.TotalPlayersQueued;
-                    Console.WriteLine($"   Progress: {result.ProcessedPlayers:N0}/{result.TotalPlayersQueued:N0} ({progress * 100:F1}%)");
-                }
-            }
-
-            Console.WriteLine($"📦 Player detail sync complete. Updated: {result.UpdatedPlayers}, Failed: {result.FailedPlayers}");
-            result.SkippedPlayers = Math.Max(0, result.TotalPlayersQueued - result.UpdatedPlayers - result.FailedPlayers);
-            return result;
-        }
-
-        private async Task EnsurePlayerDetailSchemaAsync()
-        {
-            string[] playerColumnStatements = new[]
-            {
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""FullName"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""BirthDate"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""DeathDate"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""BirthPlace"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""Citizenship"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""Foot"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""MainPosition"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""SecondaryPosition"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""CurrentClub"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""JoinedClubAt"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""ContractExpiry"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""LatestContractExtension"" text NOT NULL DEFAULT '';",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""ClubId"" text NULL;",
-                @"ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""LeagueId"" integer NULL;"
-            };
-
-            foreach (string sql in playerColumnStatements)
-            {
-                await _dbContext.Database.ExecuteSqlRawAsync(sql);
-            }
-
-            string createRumoursTable = @"
-                CREATE TABLE IF NOT EXISTS ""PlayerRumours"" (
-                    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-                    ""PlayerId"" integer NOT NULL,
-                    ""Club"" text NOT NULL DEFAULT '',
-                    ""RumourDate"" text NOT NULL DEFAULT '',
-                    ""TransferProbability"" text NOT NULL DEFAULT '',
-                    ""IsCurrent"" boolean NOT NULL DEFAULT FALSE,
-                    CONSTRAINT ""FK_PlayerRumours_Players_PlayerId"" FOREIGN KEY (""PlayerId"") REFERENCES ""Players"" (""Id"") ON DELETE CASCADE
-                );";
-            await _dbContext.Database.ExecuteSqlRawAsync(createRumoursTable);
-            await _dbContext.Database.ExecuteSqlRawAsync(@"CREATE INDEX IF NOT EXISTS ""IX_PlayerRumours_PlayerId"" ON ""PlayerRumours"" (""PlayerId"");");
-
-            string createNewsTable = @"
-                CREATE TABLE IF NOT EXISTS ""PlayerNews"" (
-                    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-                    ""PlayerId"" integer NOT NULL,
-                    ""Url"" text NOT NULL DEFAULT '',
-                    ""Date"" text NOT NULL DEFAULT '',
-                    ""Title"" text NOT NULL DEFAULT '',
-                    CONSTRAINT ""FK_PlayerNews_Players_PlayerId"" FOREIGN KEY (""PlayerId"") REFERENCES ""Players"" (""Id"") ON DELETE CASCADE
-                );";
-            await _dbContext.Database.ExecuteSqlRawAsync(createNewsTable);
-            await _dbContext.Database.ExecuteSqlRawAsync(@"CREATE INDEX IF NOT EXISTS ""IX_PlayerNews_PlayerId"" ON ""PlayerNews"" (""PlayerId"");");
-
-            string createMarketValueTable = @"
-                CREATE TABLE IF NOT EXISTS ""MarketValueHistory"" (
-                    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-                    ""PlayerId"" integer NOT NULL,
-                    ""RecordedDate"" text NOT NULL DEFAULT '',
-                    ""Club"" text NOT NULL DEFAULT '',
-                    ""Value"" bigint NOT NULL DEFAULT 0,
-                    ""Age"" integer NOT NULL DEFAULT 0,
-                    ""Currency"" text NOT NULL DEFAULT '',
-                    CONSTRAINT ""FK_MarketValueHistory_Players_PlayerId"" FOREIGN KEY (""PlayerId"") REFERENCES ""Players"" (""Id"") ON DELETE CASCADE
-                );";
-            await _dbContext.Database.ExecuteSqlRawAsync(createMarketValueTable);
-            await _dbContext.Database.ExecuteSqlRawAsync(@"CREATE INDEX IF NOT EXISTS ""IX_MarketValueHistory_PlayerId"" ON ""MarketValueHistory"" (""PlayerId"");");
-        }
-
-        private async Task SyncPlayerDetailsForIds(
-            IEnumerable<int> playerIds,
-            bool includeStatistics,
-            int detailConcurrency,
-            int delayBetweenRequestsMs = 0)
-        {
-            List<PlayerDetailFetchResult> fetchedPlayers = await FetchDetailedPlayersAsync(
-                playerIds,
-                includeStatistics,
-                detailConcurrency,
-                delayBetweenRequestsMs);
-
-            foreach (PlayerDetailFetchResult fetch in fetchedPlayers.Where(f => f.Player != null))
-            {
-                if (_playerCache != null && fetch.Player != null)
-                {
-                    await _playerCache.UpsertPlayerAsync(fetch.Player);
-                }
-            }
-        }
-
-        private async Task<List<PlayerDetailFetchResult>> FetchDetailedPlayersAsync(
-            IEnumerable<int> playerIds,
-            bool includeStatistics,
-            int detailConcurrency,
-            int delayBetweenRequestsMs)
-        {
-            List<int> ids = playerIds.Distinct().ToList();
-            if (ids.Count == 0)
-            {
-                return new List<PlayerDetailFetchResult>();
-            }
-
-            detailConcurrency = Math.Clamp(detailConcurrency, 1, 16);
-            SemaphoreSlim throttler = new SemaphoreSlim(detailConcurrency);
-            ConcurrentBag<PlayerDetailFetchResult> bag = new ConcurrentBag<PlayerDetailFetchResult>();
-            List<Task> fetchTasks = new List<Task>();
-
-            foreach (int id in ids)
-            {
-                fetchTasks.Add(FetchAsync(id));
-            }
-
-            await Task.WhenAll(fetchTasks);
-            return bag.OrderBy(r => r.PlayerId).ToList();
-
-            async Task FetchAsync(int playerId)
-            {
-                await throttler.WaitAsync();
-                try
-                {
-                    PlayerModel detailedPlayer = includeStatistics
-                        ? await _footballPlayerService.GetPlayerStatistics(playerId)
-                        : await _footballPlayerService.GetPlayerStats(playerId);
-                    bag.Add(new PlayerDetailFetchResult(playerId, detailedPlayer, null));
-                }
-                catch (Exception ex)
-                {
-                    bag.Add(new PlayerDetailFetchResult(playerId, null, ex.Message));
-                }
-                finally
-                {
-                    if (delayBetweenRequestsMs > 0)
-                    {
-                        await Task.Delay(delayBetweenRequestsMs);
-                    }
-                    throttler.Release();
-                }
-            }
-        }
-
 
         /// <summary>
         /// Counts the number of players in a JSON response
@@ -957,34 +616,5 @@ namespace backend.api.services.Population
         public string Url { get; set; } = string.Empty;
         public string? ErrorMessage { get; set; }
         public List<string> Messages { get; set; } = new();
-    }
-
-    public class PlayerDetailsSyncResult
-    {
-        public bool Success { get; set; }
-        public int TotalPlayersQueued { get; set; }
-        public int ProcessedPlayers { get; set; }
-        public int UpdatedPlayers { get; set; }
-        public int SkippedPlayers { get; set; }
-        public int FailedPlayers { get; set; }
-        public int DelayBetweenRequestsMs { get; set; }
-        public List<int> FailedPlayerIds { get; set; } = new();
-        public List<string> Errors { get; set; } = new();
-        public List<string> Messages { get; set; } = new();
-        public string? ErrorMessage { get; set; }
-    }
-
-    internal sealed class PlayerDetailFetchResult
-    {
-        public int PlayerId { get; }
-        public PlayerModel? Player { get; }
-        public string? Error { get; }
-
-        public PlayerDetailFetchResult(int playerId, PlayerModel? player, string? error)
-        {
-            PlayerId = playerId;
-            Player = player;
-            Error = error;
-        }
     }
 }
