@@ -4,6 +4,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Suppress CS7022 from test SDK about global code entry points -->
+    <NoWarn>$(NoWarn);7022</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
