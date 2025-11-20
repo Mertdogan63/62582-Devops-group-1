@@ -419,7 +419,10 @@ namespace backend.api.services.Population
                         string fullName = ExtractString(playerElement, "fullName") ?? name;
                         string logo = ExtractString(playerElement, "logo") ?? string.Empty;
 
-                        PlayerModel? existingPlayer = await _dbContext.Players.FindAsync(playerId);
+                        PlayerModel? existingPlayer = await _dbContext.Players
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(p => p.Id == playerId);
+
                         if (existingPlayer == null)
                         {
                             PlayerModel newPlayer = new PlayerModel
@@ -427,15 +430,28 @@ namespace backend.api.services.Population
                                 Id = playerId,
                                 Name = name,
                                 FullName = fullName,
-                                LogoUrl = logo
+                                LogoUrl = logo,
+                                ClubId = null,
+                                LeagueId = null
                             };
+
+                            // Set navigation properties to null to prevent EF Core from tracking them
+                            newPlayer.Club = null!;
+                            newPlayer.League = null!;
+
                             _dbContext.Players.Add(newPlayer);
                         }
                         else
                         {
+                            // Update using raw SQL to avoid navigation property conflicts
                             existingPlayer.Name = name;
                             existingPlayer.FullName = fullName;
                             existingPlayer.LogoUrl = logo;
+
+                            _dbContext.Players.Attach(existingPlayer);
+                            _dbContext.Entry(existingPlayer).Property(p => p.Name).IsModified = true;
+                            _dbContext.Entry(existingPlayer).Property(p => p.FullName).IsModified = true;
+                            _dbContext.Entry(existingPlayer).Property(p => p.LogoUrl).IsModified = true;
                         }
                         savedCount++;
                     }
@@ -446,6 +462,10 @@ namespace backend.api.services.Population
                 }
 
                 await _dbContext.SaveChangesAsync();
+
+                // Clear the change tracker to avoid tracking conflicts in subsequent calls
+                _dbContext.ChangeTracker.Clear();
+
                 return savedCount;
             }
             catch (Exception ex)
