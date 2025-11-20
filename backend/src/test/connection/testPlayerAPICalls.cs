@@ -33,58 +33,61 @@ public class HightlyFootballServiceTest
         HttpClient httpClient = new();
         FootballPlayerService service = new FootballPlayerService(httpClient, configuration);
 
+        #if DEBUG
         try
         {
-            int playerID = 33481;
-            Console.WriteLine($"� Testing API connection with player id: {playerID}");
-            Console.WriteLine("� Making API call...");
+                int playerID = 33481;
+            
+                Console.WriteLine($"� Testing API connection with player id: {playerID}");
+                Console.WriteLine("� Making API call...");
 
-            // Get player statistics which includes league info
-            PlayerModel player = await service.GetPlayerStatistics(playerID);
+                // Get player statistics which includes league info
+                PlayerModel player = await service.GetPlayerStatistics(playerID);
 
-            Console.WriteLine("\n✅ Player Information Retrieved:");
-            Console.WriteLine($"📝 Name: {player.Name}");
-            Console.WriteLine($"🎂 Age: {player.Age}");
-            Console.WriteLine($"📏 Height: {player.Height}");
-            Console.WriteLine($"🌍 Nationality: {player.Nationality}");
-            Console.WriteLine($"💰 Market Value: {player.MarketValue}");
-            Console.WriteLine($"⚽ Position: {player.Position}");
+                Console.WriteLine("\n✅ Player Information Retrieved:");
+                Console.WriteLine($"📝 Name: {player.Name}");
+                Console.WriteLine($"🎂 Age: {player.Age}");
+                Console.WriteLine($"📏 Height: {player.Height}");
+                Console.WriteLine($"🌍 Nationality: {player.Nationality}");
+                Console.WriteLine($"💰 Market Value: {player.MarketValue}");
+                Console.WriteLine($"⚽ Position: {player.Position}");
 
-            Console.WriteLine("\n🏢 Club Information:");
-            Console.WriteLine($"   Name: {player.Club.clubName}");
-            Console.WriteLine($"   ID: {player.Club.clubID}");
-            Console.WriteLine($"   Logo URL: {player.Club.clubLogo}");
+                Console.WriteLine("\n🏢 Club Information:");
+                Console.WriteLine($"   Name: {player.Club.clubName}");
+                Console.WriteLine($"   ID: {player.Club.clubID}");
+                Console.WriteLine($"   Logo URL: {player.Club.clubLogo}");
 
-            Console.WriteLine("\n🏆 League Information:");
-            Console.WriteLine($"   Name: {player.League.leagueName}");
-            Console.WriteLine($"   ID: {player.League.leagueID}");
-            Console.WriteLine($"   Logo URL: {player.League.leagueLogo}");
+                Console.WriteLine("\n🏆 League Information:");
+                Console.WriteLine($"   Name: {player.League.leagueName}");
+                Console.WriteLine($"   ID: {player.League.leagueID}");
+                Console.WriteLine($"   Logo URL: {player.League.leagueLogo}");
 
-            Console.WriteLine("Transfer History:");
-            TransferHistoryResponseModel transferHistory = await service.GetPlayerTransferHistory(playerID);
-            foreach (TransferWithClubLogosModel? transfer in transferHistory.Transfers)
-            {
-                Console.WriteLine($"{transfer.ToClub.Name}) {transfer.ToClub.Logo}");
+                Console.WriteLine("Transfer History:");
+                TransferHistoryResponseModel transferHistory = await service.GetPlayerTransferHistory(playerID);
+                foreach (TransferWithClubLogosModel? transfer in transferHistory.Transfers)
+                {
+                    Console.WriteLine($"{transfer.ToClub.Name}) {transfer.ToClub.Logo}");
+                }
+
+                Console.WriteLine("\n================================================");
+                Console.WriteLine("✅ Test completed successfully!");
             }
-
-            Console.WriteLine("\n================================================");
-            Console.WriteLine("✅ Test completed successfully!");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"❌ Test Failed: {ex.Message}");
-            Console.WriteLine($"🔍 Stack Trace: {ex.StackTrace}");
-
-            // Check if API key is being loaded
-            string? apiKey = configuration["API_FOOTBALL_KEY"];
-            if (string.IsNullOrEmpty(apiKey))
+            catch (Exception ex)
             {
-                Console.WriteLine("⚠️  API key not found in environment variables!");
+                Console.WriteLine($"❌ Test Failed: {ex.Message}");
+                Console.WriteLine($"🔍 Stack Trace: {ex.StackTrace}");
+
+                // Check if API key is being loaded
+                string? apiKey = configuration["API_FOOTBALL_KEY"];
+                if (string.IsNullOrEmpty(apiKey))
+                {
+                    Console.WriteLine("⚠️  API key not found in environment variables!");
+                }
+                else
+                {
+                    Console.WriteLine($"✅ API key loaded: {apiKey.Substring(0, Math.Min(8, apiKey.Length))}...");
+                }
             }
-            else
-            {
-                Console.WriteLine($"✅ API key loaded: {apiKey.Substring(0, Math.Min(8, apiKey.Length))}...");
-            }
-        }
+        #endif
     }
 }
