@@ -1,11 +1,17 @@
+using System.Linq;
 using System.Text.Json;
 using backend.api.services.helper.api;
 using backend.api.services.helper.JsonHelper;
 using backend.api.services.helper.Persistence;
 using backend.db;
 using backend.db.Models.League;
+using backend.db.Models.Player;
+using Backend.api.mapping.league;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerCompetitionStatistics;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.League;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -24,6 +30,7 @@ namespace backend.api.services.helper.League
         private readonly IConfiguration _config;
         private readonly ApplicationDbContext? _dbContext;
         private readonly ILogger<LeagueService> _logger;
+        private readonly leaugeDTO _leagueMapper;
 
 
 
@@ -36,6 +43,7 @@ namespace backend.api.services.helper.League
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
             _logger = logger ?? NullLogger<LeagueService>.Instance;
+            _leagueMapper = new leaugeDTO();
             
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
@@ -184,6 +192,145 @@ namespace backend.api.services.helper.League
             _logger.LogWarning(ex, "Could not find league ID for {LeagueName}", leagueName);
             throw new Exception($"Could not find league ID for {leagueName}: {ex.Message}");
         }
+    }
+
+    public async Task EnsureLeagueInfoAsync(PlayerModel player)
+    {
+        if (player == null)
+        {
+            throw new ArgumentNullException(nameof(player));
+        }
+
+        if (player.League != null && !string.IsNullOrWhiteSpace(player.League.leagueName))
+        {
+            return;
+        }
+
+        string url = $"https://{_url}/players/{player.Id}/statistics";
+        HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+        HttpResponseMessage response = await _httpClient.SendAsync(request);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogWarning("Failed to fetch statistics for player {PlayerId} (status: {Status})", player.Id, response.StatusCode);
+            return;
+        }
+
+        string json = await response.Content.ReadAsStringAsync();
+
+        try
+        {
+            FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
+
+            if (statsResponse == null || statsResponse.Length == 0 || statsResponse[0].PerCompetition.Count == 0)
+            {
+                _logger.LogDebug("No competition data found in statistics response for player {PlayerId}", player.Id);
+                return;
+            }
+
+            string? clubName = player.Club?.clubName;
+            List<FootballPlayerCompetitionStatisticsAPIModel> competitions = statsResponse[0].PerCompetition
+                .Where(c => !string.IsNullOrWhiteSpace(c.League))
+                .OrderBy(c => GetCompetitionPriority(c, clubName))
+                .ThenByDescending(c => ParseSeasonYear(c.Season))
+                .ToList();
+
+            string? fallbackLeagueName = null;
+
+            foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions)
+            {
+                string leagueName = competition.League.Trim();
+                fallbackLeagueName ??= leagueName;
+
+                try
+                {
+                    LeagueAPIModel leagueInfo = await GetLeagueInfo(leagueName);
+                    player.League = await _leagueMapper.MapToLeagueModle(leagueInfo);
+                    fallbackLeagueName = null;
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not fetch league info for {LeagueName}", leagueName);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(fallbackLeagueName))
+            {
+                player.League ??= new LeagueModel();
+                player.League.leagueName = fallbackLeagueName;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not parse player statistics for player {PlayerId}", player.Id);
+        }
+    }
+
+    private static int GetCompetitionPriority(FootballPlayerCompetitionStatisticsAPIModel competition, string? currentClubName)
+    {
+        int score = 0;
+
+        if (!string.IsNullOrWhiteSpace(currentClubName) &&
+            !string.Equals(competition.Club, currentClubName, StringComparison.OrdinalIgnoreCase))
+        {
+            score += 2;
+        }
+
+        if (!string.Equals(competition.Type, "national league", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 4;
+        }
+
+        if (competition.League?.Contains("playoff", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            score += 8;
+        }
+
+        return score;
+    }
+
+    private static int ParseSeasonYear(string? season)
+    {
+        if (string.IsNullOrWhiteSpace(season))
+        {
+            return 0;
+        }
+
+        string sanitized = season.Trim();
+
+        if (int.TryParse(sanitized, out int year))
+        {
+            return year;
+        }
+
+        int slashIndex = sanitized.IndexOf('/');
+        if (slashIndex > 0 && int.TryParse(sanitized.Substring(0, slashIndex), out int firstPart))
+        {
+            return NormalizeSeasonYear(firstPart);
+        }
+
+        if (sanitized.Length >= 4 && int.TryParse(sanitized.Substring(sanitized.Length - 4), out int trailingYear))
+        {
+            return trailingYear;
+        }
+
+        return 0;
+    }
+
+    private static int NormalizeSeasonYear(int year)
+    {
+        if (year >= 1900)
+        {
+            return year;
+        }
+
+        if (year >= 70)
+        {
+            return 1900 + year;
+        }
+
+        return 2000 + year;
     }
 
         

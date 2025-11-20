@@ -12,11 +12,9 @@ using backend.db;
 using backend.db.Models.Club;
 using backend.db.Models.ClubDetails;
 using backend.db.Models.Player;
-using backend.db.Models.League;
 using backend.db.Models.Transfer;
 using backend.db.Models.TransferHistoryResponse;
 using backend.db.Models.TransferWithClubLogos;
-using Backend.api.mapping.league;
 using Backend.api.mapping.player;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerCompetitionStatistics;
@@ -42,10 +40,12 @@ namespace backend.api.services.helper.FootballPlayer {
         private readonly PlayerDataCache? _playerCache;
         private readonly FootballPlayerLogger _playerLogger;
         private readonly ILogger<FootballPlayerService> _logger;
+        private readonly ClubService _clubService;
+        private readonly LeagueService _leagueService;
 
 
         [ActivatorUtilitiesConstructor]
-        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, FootballPlayerLogger playerLogger, ILogger<FootballPlayerService> logger) {
+        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, FootballPlayerLogger playerLogger, ILogger<FootballPlayerService> logger, ClubService clubService, LeagueService leagueService) {
             _httpClient = httpClient;
             _config = config;
             _dbContext = dbContext;
@@ -54,6 +54,8 @@ namespace backend.api.services.helper.FootballPlayer {
             _playerCache = dbContext != null ? new PlayerDataCache(dbContext) : null;
             _playerLogger = playerLogger ?? new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance);
             _logger = logger ?? NullLogger<FootballPlayerService>.Instance;
+            _clubService = clubService ?? throw new ArgumentNullException(nameof(clubService));
+            _leagueService = leagueService ?? throw new ArgumentNullException(nameof(leagueService));
 
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
@@ -61,12 +63,20 @@ namespace backend.api.services.helper.FootballPlayer {
         }
 
         public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext)
-            : this(httpClient, config, dbContext, new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance), NullLogger<FootballPlayerService>.Instance)
+            : this(httpClient, config, dbContext,
+                new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance),
+                NullLogger<FootballPlayerService>.Instance,
+                new ClubService(httpClient, config, dbContext, NullLogger<ClubService>.Instance),
+                new LeagueService(httpClient, config, dbContext, NullLogger<LeagueService>.Instance))
         {
         }
 
         public FootballPlayerService(HttpClient httpClient, IConfiguration config)
-            : this(httpClient, config, null, new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance), NullLogger<FootballPlayerService>.Instance)
+            : this(httpClient, config, null,
+                new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance),
+                NullLogger<FootballPlayerService>.Instance,
+                new ClubService(httpClient, config, null, NullLogger<ClubService>.Instance),
+                new LeagueService(httpClient, config, null, NullLogger<LeagueService>.Instance))
         {
         }
 
@@ -382,7 +392,7 @@ namespace backend.api.services.helper.FootballPlayer {
             PlayerDataRequirements missing = DetermineMissingRequirements(player, requirements);
 
             if (player != null && missing == PlayerDataRequirements.None) {
-                //_logger.LogDebug("Cache hit for player {PlayerId}; all requirements {Requirements} satisfied.", playerId, requirements);
+                _logger.LogDebug("Cache hit for player {PlayerId}; all requirements {Requirements} satisfied.", playerId, requirements);
                 return player;
             }
 
@@ -395,7 +405,7 @@ namespace backend.api.services.helper.FootballPlayer {
             bool updated = false;
 
             if (needsProfileRefresh) {
-                //_logger.LogDebug("Cache miss for player {PlayerId}. Missing flags: {Missing}", playerId, missing);
+                _logger.LogDebug("Cache miss for player {PlayerId}. Missing flags: {Missing}", playerId, missing);
                 player = await FetchPlayerProfileFromApiAsync(playerId);
                 missing = DetermineMissingRequirements(player, requirements);
                 updated = true;
@@ -406,19 +416,13 @@ namespace backend.api.services.helper.FootballPlayer {
             }
 
             if (missing.HasFlag(PlayerDataRequirements.ClubLogo)) {
-                Stopwatch clubStopwatch = Stopwatch.StartNew();
-                await EnsureClubDetailsAsync(player);
-                clubStopwatch.Stop();
-                //_logger.LogDebug("Club enrichment for player {PlayerId} completed in {Elapsed}ms", player.Id, clubStopwatch.ElapsedMilliseconds);
+                await _clubService.EnsureClubDetailsAsync(player);
                 missing = DetermineMissingRequirements(player, requirements);
                 updated = true;
             }
 
             if (missing.HasFlag(PlayerDataRequirements.LeagueInfo)) {
-                Stopwatch leagueStopwatch = Stopwatch.StartNew();
-                await EnsureLeagueInfoAsync(player);
-                leagueStopwatch.Stop();
-                //_logger.LogDebug("League enrichment for player {PlayerId} completed in {Elapsed}ms", player.Id, leagueStopwatch.ElapsedMilliseconds);
+                await _leagueService.EnsureLeagueInfoAsync(player);
                 missing = DetermineMissingRequirements(player, requirements);
                 updated = true;
             }
@@ -431,7 +435,7 @@ namespace backend.api.services.helper.FootballPlayer {
                 if (replaceCollections) {
                     player = await GetCachedPlayerAsync(playerId) ?? player;
                 }
-                //_logger.LogDebug("Persisted player {PlayerId} to cache (replaceCollections={Replace})", playerId, replaceCollections);
+                _logger.LogDebug("Persisted player {PlayerId} to cache (replaceCollections={Replace})", playerId, replaceCollections);
             }
 
             return player;
@@ -505,91 +509,6 @@ namespace backend.api.services.helper.FootballPlayer {
             return await mapper.MapToPlayerModel(apiResponse[0]);
         }
 
-        private async Task EnsureClubDetailsAsync(PlayerModel player) {
-            if (HasClubLogo(player) || string.IsNullOrWhiteSpace(player.Club?.clubName)) {
-                return;
-            }
-
-            try {
-                ClubService clubService = new ClubService(_httpClient, _config, _dbContext);
-                string? clubId = await clubService.GetClubIDByClubName(player.Club.clubName);
-                ClubModel clubInfo;
-
-                if (!string.IsNullOrEmpty(clubId)) {
-                    clubInfo = await clubService.GetClubInfoById(clubId);
-                } else {
-                    clubInfo = await clubService.GetClubInfo(player.Club.clubName);
-                }
-
-                if (!string.IsNullOrWhiteSpace(clubInfo.clubLogo)) {
-                    player.Club.clubLogo = clubInfo.clubLogo;
-                }
-
-                if (!string.IsNullOrWhiteSpace(clubInfo.clubID)) {
-                    player.Club.clubID = clubInfo.clubID;
-                }
-            } catch (Exception ex) {
-                _logger.LogDebug(ex, "Club enrichment failed for player {PlayerId}", player.Id);
-            }
-        }
-
-        private async Task EnsureLeagueInfoAsync(PlayerModel player) {
-            if (HasLeagueInfo(player)) {
-                return;
-            }
-
-            string url = $"https://{_url}/players/{player.Id}/statistics";
-            HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
-            HttpResponseMessage response = await _httpClient.SendAsync(request);
-
-            if (!response.IsSuccessStatusCode) {
-                _logger.LogWarning("Failed to fetch statistics for player {PlayerId} (status: {StatusCode})", player.Id, response.StatusCode);
-                return;
-            }
-
-            string json = await response.Content.ReadAsStringAsync();
-
-            try {
-                FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
-
-                if (statsResponse == null || statsResponse.Length == 0 || statsResponse[0].PerCompetition.Count == 0) {
-                    return;
-                }
-
-                string? clubName = player.Club?.clubName;
-                List<FootballPlayerCompetitionStatisticsAPIModel> competitions = statsResponse[0].PerCompetition
-                    .Where(c => !string.IsNullOrWhiteSpace(c.League))
-                    .OrderBy(c => GetCompetitionPriority(c, clubName))
-                    .ThenByDescending(c => ParseSeasonYear(c.Season))
-                    .ToList();
-
-                string? fallbackLeagueName = null;
-
-                foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions) {
-                    string leagueName = competition.League.Trim();
-                    fallbackLeagueName ??= leagueName;
-
-                    try {
-                        LeagueService leagueService = new LeagueService(_httpClient, _config, _dbContext);
-                        LeagueAPIModel leagueInfo = await leagueService.GetLeagueInfo(leagueName);
-                        leaugeDTO mapper = new leaugeDTO();
-                        player.League = await mapper.MapToLeagueModle(leagueInfo);
-                        fallbackLeagueName = null;
-                        break;
-                    } catch (Exception ex) {
-                        _logger.LogWarning(ex, "Could not fetch league info for {LeagueName}", leagueName);
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(fallbackLeagueName)) {
-                    player.League ??= new LeagueModel();
-                    player.League.leagueName = fallbackLeagueName;
-                }
-            } catch (Exception ex) {
-                _logger.LogWarning(ex, "Could not parse player statistics for player {PlayerId}", player.Id);
-            }
-        }
-
         private async Task<TransferHistoryResponseModel> BuildTransferHistoryResponse(PlayerModel player) {
             List<TransferModel> transfers = player.Transfers ?? new List<TransferModel>();
             List<TransferModel> validTransfers = FilterValidTransfers(transfers);
@@ -627,10 +546,8 @@ namespace backend.api.services.helper.FootballPlayer {
                 ToClub = new ClubDetailsModel { Name = transfer.To }
             };
 
-            ClubService clubService = new ClubService(_httpClient, _config, _dbContext);
-
-            Task<ClubModel> fromClubTask = clubService.GetClubInfo(transfer.From);
-            Task<ClubModel> toClubTask = clubService.GetClubInfo(transfer.To);
+            Task<ClubModel> fromClubTask = _clubService.GetClubInfo(transfer.From);
+            Task<ClubModel> toClubTask = _clubService.GetClubInfo(transfer.To);
 
             await Task.WhenAll(fromClubTask, toClubTask);
 
@@ -730,60 +647,6 @@ namespace backend.api.services.helper.FootballPlayer {
             }
 
             return score;
-        }
-
-        private static int GetCompetitionPriority(FootballPlayerCompetitionStatisticsAPIModel competition, string? currentClubName) {
-            int score = 0;
-
-            if (!string.IsNullOrWhiteSpace(currentClubName) &&
-                !string.Equals(competition.Club, currentClubName, StringComparison.OrdinalIgnoreCase)) {
-                score += 2;
-            }
-
-            if (!string.Equals(competition.Type, "national league", StringComparison.OrdinalIgnoreCase)) {
-                score += 4;
-            }
-
-            if (competition.League?.Contains("playoff", StringComparison.OrdinalIgnoreCase) == true) {
-                score += 8;
-            }
-
-            return score;
-        }
-
-        private static int ParseSeasonYear(string? season) {
-            if (string.IsNullOrWhiteSpace(season)) {
-                return 0;
-            }
-
-            string sanitized = season.Trim();
-
-            if (int.TryParse(sanitized, out int year)) {
-                return year;
-            }
-
-            int slashIndex = sanitized.IndexOf('/');
-            if (slashIndex > 0 && int.TryParse(sanitized.Substring(0, slashIndex), out int firstPart)) {
-                return NormalizeSeasonYear(firstPart);
-            }
-
-            if (sanitized.Length >= 4 && int.TryParse(sanitized.Substring(sanitized.Length - 4), out int trailingYear)) {
-                return trailingYear;
-            }
-
-            return 0;
-        }
-
-        private static int NormalizeSeasonYear(int year) {
-            if (year >= 1900) {
-                return year;
-            }
-
-            if (year >= 70) {
-                return 1900 + year;
-            }
-
-            return 2000 + year;
         }
 
         private static int CalculateTieBreaker(string name, string fullName, string searchTerm) {

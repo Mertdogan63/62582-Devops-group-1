@@ -7,7 +7,9 @@ using backend.api.services.helper.JsonHelper;
 using backend.api.services.helper.Persistence;
 using backend.db;
 using backend.db.Models.Club;
+using backend.db.Models.Player;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -492,6 +494,47 @@ namespace backend.api.services.helper.Club
             {
                 _logger.LogWarning(ex, "Failed to parse club info by id for {ClubId}", clubId);
                 return new ClubModel { clubID = clubId };
+            }
+        }
+
+        public async Task EnsureClubDetailsAsync(PlayerModel player)
+        {
+            if (player == null || player.Club == null)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(player.Club.clubLogo))
+            {
+                return;
+            }
+
+            string? clubName = player.Club.clubName;
+            if (string.IsNullOrWhiteSpace(clubName))
+            {
+                return;
+            }
+
+            try
+            {
+                string? clubId = await GetClubIDByClubName(clubName);
+                ClubModel clubInfo = !string.IsNullOrEmpty(clubId)
+                    ? await GetClubInfoById(clubId)
+                    : await GetClubInfo(clubName);
+
+                if (!string.IsNullOrWhiteSpace(clubInfo.clubLogo))
+                {
+                    player.Club.clubLogo = clubInfo.clubLogo;
+                }
+
+                if (!string.IsNullOrWhiteSpace(clubInfo.clubID))
+                {
+                    player.Club.clubID = clubInfo.clubID;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Club enrichment failed for player {PlayerId}", player.Id);
             }
         }
 
