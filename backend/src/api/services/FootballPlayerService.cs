@@ -9,11 +9,13 @@ using backend.db;
 using backend.db.Models.Club;
 using backend.db.Models.ClubDetails;
 using backend.db.Models.Player;
+using backend.db.Models.League;
 using backend.db.Models.TransferHistoryResponse;
 using backend.db.Models.TransferWithClubLogos;
 using Backend.api.mapping.league;
 using Backend.api.mapping.player;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
+using DevopsGroup1ProjectBackend.DTOs.FootballPlayerCompetitionStatistics;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerStatistics;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer;
 using DevopsGroup1ProjectBackend.DTOs.League;
@@ -151,20 +153,35 @@ namespace backend.api.services.helper.FootballPlayer {
                     FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
 
                     if (statsResponse != null && statsResponse.Length > 0 && statsResponse[0].PerCompetition.Count > 0) {
-                        // Get the league name from the most recent competition
-                        string leagueName = statsResponse[0].PerCompetition[0].League;
+                        string? clubName = player.Club?.clubName;
 
-                        if (!string.IsNullOrEmpty(leagueName)) {
+                        List<FootballPlayerCompetitionStatisticsAPIModel> competitions = statsResponse[0].PerCompetition
+                            .Where(c => !string.IsNullOrWhiteSpace(c.League))
+                            .OrderBy(c => GetCompetitionPriority(c, clubName))
+                            .ThenByDescending(c => ParseSeasonYear(c.Season))
+                            .ToList();
+
+                        string? fallbackLeagueName = null;
+
+                        foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions) {
+                            string leagueName = competition.League.Trim();
+                            fallbackLeagueName ??= leagueName;
+
                             try {
-                                // Get full league info including ID and logo
                                 LeagueService leagueService = new LeagueService(_httpClient, _config);
                                 LeagueAPIModel leagueInfo = await leagueService.GetLeagueInfo(leagueName);
                                 leaugeDTO mapper = new leaugeDTO();
                                 player.League = await mapper.MapToLeagueModle(leagueInfo);
+                                fallbackLeagueName = null;
+                                break;
                             } catch (Exception ex) {
                                 Console.WriteLine($"Warning: Could not fetch league info for {leagueName}: {ex.Message}");
-                                player.League.leagueName = leagueName;
                             }
+                        }
+
+                        if (!string.IsNullOrEmpty(fallbackLeagueName)) {
+                            player.League ??= new LeagueModel();
+                            player.League.leagueName = fallbackLeagueName;
                         }
                     }
                 } catch (Exception ex) {
@@ -551,6 +568,60 @@ namespace backend.api.services.helper.FootballPlayer {
             }
 
             return score;
+        }
+
+        private static int GetCompetitionPriority(FootballPlayerCompetitionStatisticsAPIModel competition, string? currentClubName) {
+            int score = 0;
+
+            if (!string.IsNullOrWhiteSpace(currentClubName) &&
+                !string.Equals(competition.Club, currentClubName, StringComparison.OrdinalIgnoreCase)) {
+                score += 2;
+            }
+
+            if (!string.Equals(competition.Type, "national league", StringComparison.OrdinalIgnoreCase)) {
+                score += 4;
+            }
+
+            if (competition.League?.Contains("playoff", StringComparison.OrdinalIgnoreCase) == true) {
+                score += 8;
+            }
+
+            return score;
+        }
+
+        private static int ParseSeasonYear(string? season) {
+            if (string.IsNullOrWhiteSpace(season)) {
+                return 0;
+            }
+
+            string sanitized = season.Trim();
+
+            if (int.TryParse(sanitized, out int year)) {
+                return year;
+            }
+
+            int slashIndex = sanitized.IndexOf('/');
+            if (slashIndex > 0 && int.TryParse(sanitized.Substring(0, slashIndex), out int firstPart)) {
+                return NormalizeSeasonYear(firstPart);
+            }
+
+            if (sanitized.Length >= 4 && int.TryParse(sanitized.Substring(sanitized.Length - 4), out int trailingYear)) {
+                return trailingYear;
+            }
+
+            return 0;
+        }
+
+        private static int NormalizeSeasonYear(int year) {
+            if (year >= 1900) {
+                return year;
+            }
+
+            if (year >= 70) {
+                return 1900 + year;
+            }
+
+            return 2000 + year;
         }
 
         private static int CalculateTieBreaker(string name, string fullName, string searchTerm) {
