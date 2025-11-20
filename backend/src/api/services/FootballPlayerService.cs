@@ -380,17 +380,25 @@ namespace backend.api.services.helper.FootballPlayer {
         private async Task<PlayerModel> EnsurePlayerDataAsync(int playerId, PlayerDataRequirements requirements) {
             PlayerModel? player = await GetCachedPlayerAsync(playerId);
             PlayerDataRequirements missing = DetermineMissingRequirements(player, requirements);
-            PlayerDataRequirements initialMissing = missing;
 
+            if (player != null && missing == PlayerDataRequirements.None) {
+                //_logger.LogDebug("Cache hit for player {PlayerId}; all requirements {Requirements} satisfied.", playerId, requirements);
+                return player;
+            }
+
+            PlayerDataRequirements initialMissing = missing;
             bool needsProfileRefresh =
                 player == null ||
                 missing.HasFlag(PlayerDataRequirements.BasicProfile) ||
                 missing.HasFlag(PlayerDataRequirements.Transfers);
 
+            bool updated = false;
+
             if (needsProfileRefresh) {
-                _logger.LogInformation("Cache miss for player {PlayerId}. Missing flags: {Missing}", playerId, missing);
+                //_logger.LogDebug("Cache miss for player {PlayerId}. Missing flags: {Missing}", playerId, missing);
                 player = await FetchPlayerProfileFromApiAsync(playerId);
                 missing = DetermineMissingRequirements(player, requirements);
+                updated = true;
             }
 
             if (player == null) {
@@ -398,21 +406,32 @@ namespace backend.api.services.helper.FootballPlayer {
             }
 
             if (missing.HasFlag(PlayerDataRequirements.ClubLogo)) {
+                Stopwatch clubStopwatch = Stopwatch.StartNew();
                 await EnsureClubDetailsAsync(player);
+                clubStopwatch.Stop();
+                //_logger.LogDebug("Club enrichment for player {PlayerId} completed in {Elapsed}ms", player.Id, clubStopwatch.ElapsedMilliseconds);
                 missing = DetermineMissingRequirements(player, requirements);
+                updated = true;
             }
 
             if (missing.HasFlag(PlayerDataRequirements.LeagueInfo)) {
+                Stopwatch leagueStopwatch = Stopwatch.StartNew();
                 await EnsureLeagueInfoAsync(player);
+                leagueStopwatch.Stop();
+                //_logger.LogDebug("League enrichment for player {PlayerId} completed in {Elapsed}ms", player.Id, leagueStopwatch.ElapsedMilliseconds);
                 missing = DetermineMissingRequirements(player, requirements);
+                updated = true;
             }
 
             bool replaceCollections = initialMissing.HasFlag(PlayerDataRequirements.BasicProfile) ||
                                       initialMissing.HasFlag(PlayerDataRequirements.Transfers);
 
-            if (_playerCache != null) {
+            if (_playerCache != null && updated) {
                 await _playerCache.UpsertPlayerAsync(player, replaceCollections);
-                player = await GetCachedPlayerAsync(playerId) ?? player;
+                if (replaceCollections) {
+                    player = await GetCachedPlayerAsync(playerId) ?? player;
+                }
+                //_logger.LogDebug("Persisted player {PlayerId} to cache (replaceCollections={Replace})", playerId, replaceCollections);
             }
 
             return player;

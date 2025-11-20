@@ -32,6 +32,7 @@ namespace backend.api.services.helper.Persistence
         {
             IQueryable<PlayerModel> query = _dbContext.Players
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.Club)
                 .Include(p => p.League);
 
@@ -54,6 +55,7 @@ namespace backend.api.services.helper.Persistence
         public async Task<PlayerModel> UpsertPlayerAsync(PlayerModel source, bool replaceCollections = true)
         {
             PlayerModel? existing = await _dbContext.Players
+                .AsSplitQuery()
                 .Include(p => p.Club)
                 .Include(p => p.League)
                 .Include(p => p.Transfers)
