@@ -31,10 +31,8 @@ namespace backend.api.controllers.clubInfo
         {
             _clubLogger?.LogRequest(clubName, nameof(GetClubInfo));
 
-            try
-            {
-                // First get the club ID by name, then fetch full club info (including logo) by ID
-                string? clubIdOrContent = await _footballService.GetClubIDByClubName(clubName);
+            // First get the club ID by name, then fetch full club info (including logo) by ID
+            string? clubIdOrContent = await _footballService.GetClubIDByClubName(clubName);
 
                 // The service returns either a parsed id or the raw content as a fallback.
                 // If the returned value looks like an ID (simple digit string or GUID), use it; otherwise try to parse it as JSON to extract id.
@@ -71,38 +69,25 @@ namespace backend.api.controllers.clubInfo
                     }
                 }
 
-                // If after parsing we still don't have a useful id, return the raw content
-                if (string.IsNullOrEmpty(clubId))
-                {
-                    _clubLogger?.LogError(clubName ?? string.Empty, nameof(GetClubInfo), new Exception("No club id returned from service"));
-                    return Ok(new { raw = clubIdOrContent });
-                }
-
-                ClubModel clubInfo = await _footballService.GetClubInfoById(clubId);
-                _clubLogger?.LogSuccess(clubId, nameof(GetClubInfo), TimeSpan.Zero);
-                return Ok(clubInfo);
-            }
-            catch (Exception ex)
+            // If after parsing we still don't have a useful id, return the raw content
+            if (string.IsNullOrEmpty(clubId))
             {
-                _clubLogger?.LogError(clubName ?? string.Empty, nameof(GetClubInfo), ex);
-                return StatusCode(500, new { error = ex.Message });
+                _clubLogger?.LogError(clubName ?? string.Empty, nameof(GetClubInfo), new Exception("No club id returned from service"));
+                return Ok(new { raw = clubIdOrContent });
             }
+
+            ClubModel clubInfo = await _footballService.GetClubInfoById(clubId);
+            _clubLogger?.LogSuccess(clubId, nameof(GetClubInfo), TimeSpan.Zero);
+            return Ok(clubInfo);
+            
         }
         [HttpGet("byId/{clubId}")]
         public async Task<IActionResult> GetClubInfoById(string clubId)
         {
             _clubLogger?.LogRequest(clubId, nameof(GetClubInfoById));
-            try
-            {
-                ClubModel clubInfo = await _footballService.GetClubInfoById(clubId);
-                _clubLogger?.LogSuccess(clubId, nameof(GetClubInfoById), TimeSpan.Zero);
-                return Ok(clubInfo);
-            }
-            catch (Exception ex)
-            {
-                _clubLogger?.LogError(clubId, nameof(GetClubInfoById), ex);
-                return StatusCode(500, new { error = ex.Message });
-            }
+            ClubModel clubInfo = await _footballService.GetClubInfoById(clubId);
+            _clubLogger?.LogSuccess(clubId, nameof(GetClubInfoById), TimeSpan.Zero);
+            return Ok(clubInfo);
         }
 
         // Helper: attempt to deserialize club JSON into ClubInfo in a resilient way
