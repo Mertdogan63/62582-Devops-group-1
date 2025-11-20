@@ -24,6 +24,7 @@ backend/obj/backend.csproj.nuget.dgspec.json
 backend/obj/backend.csproj.nuget.g.props
 backend/obj/project.assets.json
 backend/obj/project.nuget.cache
+backend/logs/
 
 backend/HTTPS-SETUP.md
 

@@ -3,6 +3,8 @@ using backend.api.services.helper.api;
 using backend.db.Models.Club;
 using System.Collections.Concurrent;
 using backend.api.services.helper.JsonHelper;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace backend.api.services.helper.Club
 {
@@ -15,17 +17,25 @@ namespace backend.api.services.helper.Club
         private readonly string _url;
         private readonly IConfiguration _config;
         private readonly ConcurrentDictionary<string, ClubModel> _clubCache = new();
+        private readonly ILogger<ClubService> _logger;
 
 
-        public ClubService(HttpClient httpClient, IConfiguration config)
+        public ClubService(HttpClient httpClient, IConfiguration config, ILogger<ClubService> logger)
         {
             _httpClient = httpClient;
             _config = config;
             _apiService = new APIService(_httpClient, _config);
-            
+            _logger = logger ?? NullLogger<ClubService>.Instance;
+
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
+        }
+
+        // Test-friendly overload
+        public ClubService(HttpClient httpClient, IConfiguration config)
+            : this(httpClient, config, NullLogger<ClubService>.Instance)
+        {
         }
 
 
@@ -84,7 +94,7 @@ namespace backend.api.services.helper.Club
                         JsonElement? matchedTeam = null;
 
                         // Highlightly API returns {data: [...], pagination: {...}, plan: {...}}
-                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data)
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement data)
                             && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
                         {
                             // Try to find best match from results
@@ -153,7 +163,7 @@ namespace backend.api.services.helper.Club
                 catch (Exception ex)
                 {
                     // Log and continue trying other variants
-                    Console.WriteLine($"[DEBUG] FetchClubInfoFromApi failed for variant '{nameVariant}': {ex.Message}");
+                    _logger.LogDebug(ex, "FetchClubInfoFromApi failed for variant '{NameVariant}'", nameVariant);
                     continue;
                 }
             }
@@ -248,7 +258,7 @@ namespace backend.api.services.helper.Club
                 if (!response.IsSuccessStatusCode)
                 {
                     // try next candidate
-                    Console.WriteLine($"[DEBUG] search attempt {url} returned {(int)response.StatusCode} {response.StatusCode}");
+                    _logger.LogDebug("search attempt {Url} returned {StatusCode} {StatusDescription}", url, (int)response.StatusCode, response.StatusCode);
                     continue;
                 }
 
@@ -307,7 +317,7 @@ namespace backend.api.services.helper.Club
             catch (Exception ex)
             {
                 // Log and continue trying other candidates (do not rethrow so we can try alternatives)
-                Console.WriteLine($"[DEBUG] GetClubIDByClubName attempt failed for {url}: {ex.Message}");
+                _logger.LogDebug(ex, "GetClubIDByClubName attempt failed for {Url}", url);
                 continue;
             }
         }

@@ -2,6 +2,7 @@ using Xunit;
 using System.Net;
 using backend.db.Models.Player;
 using backend.db.Models.TransferHistoryResponse;
+using backend.api.services.helper.FootballPlayer;
 
 namespace Backend.Tests.Integration
 {
@@ -28,7 +29,7 @@ namespace Backend.Tests.Integration
                 ""transfers"": []
             }]";
 
-            var service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
+            FootballPlayerService service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
 
             // Act
             PlayerModel result = await service.GetPlayerStats(123);
@@ -44,7 +45,7 @@ namespace Backend.Tests.Integration
         public async Task GetPlayerStats_ApiError_ThrowsException()
         {
             // Arrange
-            var service = IntegrationTestHelper.CreateFootballPlayerService("", HttpStatusCode.InternalServerError);
+            FootballPlayerService service = IntegrationTestHelper.CreateFootballPlayerService("", HttpStatusCode.InternalServerError);
 
             // Act & Assert
             await Assert.ThrowsAsync<Exception>(() => service.GetPlayerStats(123));
@@ -69,7 +70,7 @@ namespace Backend.Tests.Integration
                 }],
                 ""transfers"": []
             }]";
-            var service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
+            FootballPlayerService service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
             // Act
             PlayerModel result = await service.GetPlayerWithClubLogo(123);
             // Assert
@@ -98,7 +99,7 @@ namespace Backend.Tests.Integration
                 }],
                 ""transfers"": []
             }]";
-            var service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
+            FootballPlayerService service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
             // Act
             PlayerModel result = await service.GetPlayerStatistics(123);
             // Assert
@@ -151,7 +152,7 @@ namespace Backend.Tests.Integration
                     }
                 ]
             }]";
-            var service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
+            FootballPlayerService service = IntegrationTestHelper.CreateFootballPlayerService(mockApiResponse);
             // Act
             TransferHistoryResponseModel result = await service.GetPlayerTransferHistory(123);
             // Assert

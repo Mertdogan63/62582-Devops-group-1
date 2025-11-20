@@ -1,21 +1,34 @@
 ﻿using backend.api.services.helper.Club;
 using backend.api.services.helper.FootballPlayer;
 using backend.api.services.helper.League;
+using Backend.Api.Logging;
 using DotNetEnv;
-using Microsoft.Extensions.Configuration;
+using Serilog;
+using Serilog.Events;
 
 // Load environment variables from .env file (if present)
 Env.Load();
 
 // Build configuration from appsettings and environment variables so tests can read API keys/URLs
 IConfigurationRoot configuration = new ConfigurationBuilder()
-	.SetBasePath(AppContext.BaseDirectory)
-	.AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-	.AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")}.json", optional: true, reloadOnChange: false)
-	.AddEnvironmentVariables()
-	.Build();
+    .SetBasePath(AppContext.BaseDirectory)
+    .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+    .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")}.json", optional: true, reloadOnChange: false)
+    .AddEnvironmentVariables()
+    .Build();
+
+// Configure Serilog as the global logger. Reads settings from configuration if present.
+Log.Logger = new LoggerConfiguration()
+    .ReadFrom.Configuration(configuration)
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.File("logs/app-.log", rollingInterval: RollingInterval.Day)
+    .CreateLogger();
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.Host.UseSerilog();
+
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -37,8 +50,16 @@ builder.Services.AddHttpClient<ClubService>();
 builder.Services.AddHttpClient<FootballPlayerService>();
 builder.Services.AddHttpClient<LeagueService>();
 
-Console.WriteLine("🚀 Starting Football API Test...");
-Console.WriteLine("================================");
+builder.Services.AddSingleton<ClubLogger>();
+builder.Services.AddSingleton<FootballPlayerLogger>();
+builder.Services.AddSingleton<LeagueLogger>();
+
+WebApplication app = builder.Build();
+
+ILogger<Program> logger = app.Services.GetRequiredService<ILogger<Program>>();
+
+logger.LogInformation("🚀 Starting Football API Test...");
+logger.LogInformation("================================");
 
 // Provide an HttpClient and configuration to the test class (constructor expects them)
 using HttpClient httpClient = new HttpClient();
@@ -65,20 +86,19 @@ builder.WebHost.ConfigureKestrel(options =>
             {
                 listenOptions.UseHttps(certificatePath, certificatePassword);
                 isHttpsEnabled = true;
-                Console.WriteLine("✅ HTTPS enabled with certificate.");
+                logger.LogInformation("✅ HTTPS enabled with certificate.");
             }
             else
             {
-                Console.WriteLine($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
+                logger.LogInformation($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
             }
         }
         else
         {
-            Console.WriteLine("ℹ️  No HTTPS certificate configured. Running HTTP only.");
+            logger.LogInformation("ℹ️  No HTTPS certificate configured. Running HTTP only.");
         }
     });
 });
-WebApplication app = builder.Build();
 
 if(app.Environment.IsDevelopment())
 {
@@ -98,12 +118,14 @@ if (!app.Environment.IsDevelopment())
 
 app.UseCors("AllowAll");
 app.UseAuthorization();
+// Correlation ID middleware to include a CorrelationId in logs and responses
+app.UseMiddleware<Backend.Api.Middleware.CorrelationIdMiddleware>();
 app.MapControllers();
 
-Console.WriteLine("================================");
+logger.LogInformation("================================");
 string protocol = isHttpsEnabled ? "https" : "http";
-Console.WriteLine($"Backend server is running on {protocol}://localhost:5000");
-Console.WriteLine("✅ Test completed. Press any key to exit...");
+logger.LogInformation($"Backend server is running on {protocol}://localhost:5000");
+logger.LogInformation("✅ Test completed. Press any key to exit...");
 app.Run();
 Console.ReadKey();
 
