@@ -27,6 +27,7 @@ namespace backend.api.services.helper.League
 
 
 
+        [ActivatorUtilitiesConstructor]
         public LeagueService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, ILogger<LeagueService> logger)
         {
             _httpClient = httpClient;

@@ -23,6 +23,7 @@ namespace backend.api.services.helper.Club
         private readonly ConcurrentDictionary<string, ClubModel> _clubCache = new();
         private readonly ILogger<ClubService> _logger;
 
+        [ActivatorUtilitiesConstructor]
         public ClubService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, ILogger<ClubService> logger)
         {
             _httpClient = httpClient;

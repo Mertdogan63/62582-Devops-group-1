@@ -18,6 +18,7 @@ namespace backend.api.controllers.playerStats
         private readonly IHightlyFootballService _footballService;
         private readonly FootballPlayerLogger _playerLogger;
 
+        [ActivatorUtilitiesConstructor]
         public PlayerStatsController(IHightlyFootballService footballService, FootballPlayerLogger playerLogger)
         {
             _footballService = footballService;

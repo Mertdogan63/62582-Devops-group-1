@@ -44,6 +44,7 @@ namespace backend.api.services.helper.FootballPlayer {
         private readonly ILogger<FootballPlayerService> _logger;
 
 
+        [ActivatorUtilitiesConstructor]
         public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, FootballPlayerLogger playerLogger, ILogger<FootballPlayerService> logger) {
             _httpClient = httpClient;
             _config = config;
