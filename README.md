@@ -1,6 +1,8 @@
 # DevopsGroup1ProjectBackend
-[![CI/CD Pipeline](https://github.com/SMan0103/62582-Devops-group-1/blob/main/.github/workflows/Test_Build_Backend.yml/badge.svg)](https://github.com/SMan0103/62582-Devops-group-1/actions)
+[![CI/CD Pipeline](https://github.com/SMan0103/62582-Devops-group-1/actions/workflows/Test_Build_Backend.yml/badge.svg)](https://github.com/SMan0103/62582-Devops-group-1/actions)
 
+<!-- Alternative: shields.io badge (works well and can be useful if you want branch parameter or a fallback) -->
+[![CI/CD Pipeline Shields](https://img.shields.io/github/actions/workflow/status/SMan0103/62582-Devops-group-1/Test_Build_Backend.yml?branch=main)](https://github.com/SMan0103/62582-Devops-group-1/actions)
 ## Football API Backend
 
 A .NET 8.0 backend service that provides comprehensive football player statistics, league information, and transfer history data using the Highlightly Football API.
