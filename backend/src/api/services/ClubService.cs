@@ -12,11 +12,8 @@ namespace backend.api.services.helper.Club
     {
 
 
-        private readonly HttpRequestMessage _apiServiceHeader;
         private readonly APIService _apiService; 
-        
         private readonly HttpClient _httpClient;
-        private readonly string _apiKey;
         private readonly string _url;
         private readonly IConfiguration _config;
         private readonly ConcurrentDictionary<string, ClubModel> _clubCache = new();
