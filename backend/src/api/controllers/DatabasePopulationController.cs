@@ -24,7 +24,6 @@ namespace backend.api.controllers.population
             try
             {
                 options ??= new DatabasePopulationOptions();
-                options.DetailDelayMs = 0;
                 options.BatchDelayMs = 0;
                 DatabasePopulationResult result = await _populationService.PopulateDatabaseAsync(options);
                 return Ok(result);
@@ -81,23 +80,14 @@ namespace backend.api.controllers.population
         public async Task<IActionResult> PopulatePlayers(
             [FromQuery] int batchSize = 1000,
             [FromQuery] int? limit = null,
-            [FromQuery] int detailDelayMs = 0,
-            [FromQuery] bool enrichDetails = false,
-            [FromQuery] bool includeStatistics = false,
-            [FromQuery] int concurrency = 4,
             [FromQuery] int batchDelayMs = 0)
         {
             try
             {
-                int sanitizedDetailDelay = Math.Clamp(detailDelayMs, 0, 5000);
                 int sanitizedBatchDelay = Math.Clamp(batchDelayMs, 0, 5000);
                 PlayerPopulationResult result = await _populationService.PopulatePlayersAsync(
                     Math.Clamp(batchSize, 100, 2000),
                     limit,
-                    sanitizedDetailDelay,
-                    enrichDetails,
-                    includeStatistics,
-                    Math.Clamp(concurrency, 1, 16),
                     sanitizedBatchDelay);
                 return Ok(result);
             }

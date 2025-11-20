@@ -241,10 +241,6 @@ namespace backend.api.services.Population
         public async Task<PlayerPopulationResult> PopulatePlayersAsync(
             int limit = 1000,
             int? maxPlayers = null,
-            int detailDelayMs = 250,
-            bool enrichDetails = true,
-            bool includeStatistics = true,
-            int detailConcurrency = 4,
             int batchDelayMs = 0)
         {
             PlayerPopulationResult result = new PlayerPopulationResult
@@ -256,17 +252,6 @@ namespace backend.api.services.Population
 
             int totalCount = 0;
             int batchNumber = 0;
-            detailConcurrency = Math.Clamp(detailConcurrency, 1, 16);
-            bool shouldEnrich = enrichDetails && detailConcurrency > 0;
-
-            if (!shouldEnrich)
-            {
-                result.Messages.Add("Detailed player enrichment disabled for this run.");
-            }
-            else if (!includeStatistics)
-            {
-                result.Messages.Add("Player enrichment running without statistics (league info may be incomplete).");
-            }
             
             // Check how many players we already have in the database
             int existingPlayerCount = await _dbContext.Players.CountAsync();
@@ -339,10 +324,9 @@ namespace backend.api.services.Population
                     int batchCount = CountPlayersInResponse(json);
                     result.PlayerCount += batchCount;
 
-                    // Save players to database if there is data
                     if (batchCount > 0)
                     {
-                        int saved = await SavePlayersToDatabase(json, detailDelayMs, shouldEnrich, includeStatistics, detailConcurrency);
+                        int saved = await SavePlayersToDatabase(json);
                         result.SavedCount += saved;
                     }
 
@@ -404,12 +388,7 @@ namespace backend.api.services.Population
         /// <summary>
         /// Parses player data from JSON and saves to database
         /// </summary>
-        private async Task<int> SavePlayersToDatabase(
-            string json,
-            int detailDelayMs,
-            bool enrichDetails,
-            bool includeStatistics,
-            int detailConcurrency)
+        private async Task<int> SavePlayersToDatabase(string json)
         {
             try
             {
@@ -551,7 +530,6 @@ namespace backend.api.services.Population
 
                 // Now save all players
                 int savedCount = 0;
-                List<int> playersToEnrich = new List<int>();
                 foreach (var player in mappedPlayers)
                 {
                     try
@@ -573,8 +551,6 @@ namespace backend.api.services.Population
                             }
 
                             savedCount++;
-                            if (enrichDetails)
-                                playersToEnrich.Add(player.Id);
                         }
                         else
                         {
@@ -598,8 +574,6 @@ namespace backend.api.services.Population
                             existingPlayer.ContractExpiry = player.ContractExpiry;
                             existingPlayer.LatestContractExtension = player.LatestContractExtension;
                             savedCount++;
-                            if (enrichDetails)
-                                playersToEnrich.Add(player.Id);
                         }
                     }
                     catch (Exception ex)
@@ -610,11 +584,6 @@ namespace backend.api.services.Population
 
                 // Save all players
                 await _dbContext.SaveChangesAsync();
-
-                if (enrichDetails && playersToEnrich.Count > 0)
-                {
-                    await SyncPlayerDetailsForIds(playersToEnrich, includeStatistics, detailConcurrency, detailDelayMs);
-                }
 
                 return savedCount;
             }
@@ -648,10 +617,6 @@ namespace backend.api.services.Population
                 result.PlayerResult = await PopulatePlayersAsync(
                     options.PlayerBatchSize,
                     options.PlayerLimit,
-                    options.DetailDelayMs,
-                    options.EnrichPlayerDetails,
-                    options.IncludeStatistics,
-                    options.DetailConcurrency,
                     options.BatchDelayMs);
                 result.Success = result.PlayerResult.Success;
                 result.Messages.AddRange(result.PlayerResult.Messages);
@@ -980,11 +945,7 @@ namespace backend.api.services.Population
         public bool PopulatePlayers { get; set; } = true;
         public int PlayerBatchSize { get; set; } = 1000;
         public int? PlayerLimit { get; set; }
-        public int DetailDelayMs { get; set; } = 250;
         public int BatchDelayMs { get; set; } = 500;
-        public bool EnrichPlayerDetails { get; set; } = false;
-        public bool IncludeStatistics { get; set; } = false;
-        public int DetailConcurrency { get; set; } = 4;
     }
 
     public class PlayerPopulationResult
