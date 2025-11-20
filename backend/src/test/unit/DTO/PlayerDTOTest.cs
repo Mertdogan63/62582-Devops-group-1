@@ -1,3 +1,4 @@
+using backend.db.Models.Player;
 using backend.db.Models.Transfer;
 using Backend.api.mapping.player;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
@@ -80,7 +81,7 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Format_MarketValue_Correctly_In_Millions()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.MarketValue = new List<FootballPlayerMarketValueAPIModel>
             {
                 new FootballPlayerMarketValueAPIModel
@@ -91,7 +92,7 @@ namespace Backend.Tests.Unit.DTO
             };
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
             Assert.Equal("€50.0M", result.MarketValue);
@@ -101,12 +102,11 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Return_NA_When_No_MarketValue()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.MarketValue = new List<FootballPlayerMarketValueAPIModel>(); // Empty list
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
-
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
             // Assert
             Assert.Equal("N/A", result.MarketValue);
         }
@@ -115,10 +115,10 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Map_All_Basic_Properties_Correctly()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
             Assert.Equal(276, result.Id);
@@ -133,12 +133,11 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Calculate_Age_From_BirthDate()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.Profile.BirthDate = "1987-06-24"; // Messi's actual birthday
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
-
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
             // Assert
             int expectedAge = DateTime.Now.Year - 1987;
             if (DateTime.Now.Month < 6 || (DateTime.Now.Month == 6 && DateTime.Now.Day < 24))
@@ -152,7 +151,7 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Map_Transfers_Correctly()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>
             {
                 new DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel
@@ -178,7 +177,7 @@ namespace Backend.Tests.Unit.DTO
             };
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
             Assert.NotNull(result.Transfers);
@@ -191,7 +190,7 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Set_LatestTransfer_As_First_Transfer()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>
             {
                 new DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel
@@ -203,7 +202,7 @@ namespace Backend.Tests.Unit.DTO
             };
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
             Assert.NotNull(result.LatestTransfer);
@@ -214,7 +213,7 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Handle_Null_Transfer_Fee()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>
             {
                 new DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel
@@ -227,7 +226,7 @@ namespace Backend.Tests.Unit.DTO
             };
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
             Assert.Equal(string.Empty, result.Transfers[0].Fee);
@@ -237,12 +236,11 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Handle_Empty_Transfers_List()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.Transfers = new List<DevopsGroup1ProjectBackend.DTOs.FootballPlayerTransfer.FootballPlayerTransferAPIModel>();
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
-
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
             // Assert
             Assert.NotNull(result.Transfers);
             Assert.Empty(result.Transfers);
@@ -253,7 +251,7 @@ namespace Backend.Tests.Unit.DTO
         public async Task MapToPlayerModel_Should_Format_Market_Value_With_Decimal()
         {
             // Arrange
-            var player = CreateTestFootballPlayer();
+            FootballPlayerAPIModel player = CreateTestFootballPlayer();
             player.MarketValue = new List<FootballPlayerMarketValueAPIModel>
             {
                 new FootballPlayerMarketValueAPIModel
@@ -264,7 +262,7 @@ namespace Backend.Tests.Unit.DTO
             };
 
             // Act
-            var result = await _playerDTO.MapToPlayerModel(player);
+            PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
             Assert.Equal("$75.5M", result.MarketValue);
