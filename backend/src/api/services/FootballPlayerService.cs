@@ -382,7 +382,13 @@ namespace backend.api.services.helper.FootballPlayer {
             PlayerDataRequirements missing = DetermineMissingRequirements(player, requirements);
             PlayerDataRequirements initialMissing = missing;
 
-            if (missing.HasFlag(PlayerDataRequirements.BasicProfile) || player == null) {
+            bool needsProfileRefresh =
+                player == null ||
+                missing.HasFlag(PlayerDataRequirements.BasicProfile) ||
+                missing.HasFlag(PlayerDataRequirements.Transfers);
+
+            if (needsProfileRefresh) {
+                _logger.LogInformation("Cache miss for player {PlayerId}. Missing flags: {Missing}", playerId, missing);
                 player = await FetchPlayerProfileFromApiAsync(playerId);
                 missing = DetermineMissingRequirements(player, requirements);
             }
