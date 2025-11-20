@@ -149,11 +149,11 @@ using HttpClient httpClient = new HttpClient();
 HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
 await test.TestPlayerStats();
 
-bool runPopulationOnStartup =
-    string.Equals(Environment.GetEnvironmentVariable("ENABLE_DB_POPULATION_ON_STARTUP"), "true", StringComparison.OrdinalIgnoreCase) ||
-    builder.Configuration.GetValue<bool>("EnableDatabasePopulationOnStartup");
+bool disablePopulationOnStartup =
+    string.Equals(Environment.GetEnvironmentVariable("DISABLE_DB_POPULATION_ON_STARTUP"), "true", StringComparison.OrdinalIgnoreCase) ||
+    builder.Configuration.GetValue<bool>("DisableDatabasePopulationOnStartup");
 
-if (runPopulationOnStartup)
+if (!disablePopulationOnStartup)
 {
     Console.WriteLine("\n" + new string('=', 80));
     Console.WriteLine("🔄 POPULATING DATABASE");
@@ -181,7 +181,7 @@ if (runPopulationOnStartup)
                 if (IsAuthenticationFailure(ex))
                 {
                     Console.WriteLine("❌ Database population aborted: PostgreSQL rejected the supplied credentials (error 28P01).");
-                    Console.WriteLine("   Update the dbPassword in .env or adjust the DefaultConnection entry, or disable population via ENABLE_DB_POPULATION_ON_STARTUP=false.");
+                    Console.WriteLine("   Update the dbPassword in .env or adjust the DefaultConnection entry, or disable population via DISABLE_DB_POPULATION_ON_STARTUP=true.");
                     abortedForAuthFailure = true;
                     break;
                 }
@@ -221,7 +221,7 @@ if (runPopulationOnStartup)
 else
 {
     Console.WriteLine("\n" + new string('=', 80));
-    Console.WriteLine("ℹ️  Database population skipped (ENABLE_DB_POPULATION_ON_STARTUP not enabled).");
+    Console.WriteLine("ℹ️  Database population skipped (DISABLE_DB_POPULATION_ON_STARTUP=true).");
     Console.WriteLine(new string('=', 80) + "\n");
 
     await EnsureDatabaseCreatedAsync(app);
