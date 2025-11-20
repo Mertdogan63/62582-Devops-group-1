@@ -1,10 +1,13 @@
 using System.Text.Json;
 using backend.api.services.helper.api;
+using backend.api.services.helper.JsonHelper;
+using backend.api.services.helper.Persistence;
+using backend.db;
 using backend.db.Models.Club;
 using System.Collections.Concurrent;
-using backend.api.services.helper.JsonHelper;
 using System.Linq;
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.api.services.helper.Club
 {
@@ -19,13 +22,15 @@ namespace backend.api.services.helper.Club
         private readonly string _apiKey;
         private readonly string _url;
         private readonly IConfiguration _config;
+        private readonly ApplicationDbContext? _dbContext;
         private readonly ConcurrentDictionary<string, ClubModel> _clubCache = new();
 
 
-        public ClubService(HttpClient httpClient, IConfiguration config)
+        public ClubService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext = null)
         {
             _httpClient = httpClient;
             _config = config;
+            _dbContext = dbContext;
             _apiService = new APIService(_httpClient, _config);
             
             // Initialize _url from configuration
@@ -39,18 +44,21 @@ namespace backend.api.services.helper.Club
         /// </summary>
         public async Task<ClubModel> GetClubInfo(string clubName)
         {
-            // Check cache first
-            if (_clubCache.TryGetValue(clubName, out ClubModel? cachedClub))
+            ClubModel? localClub = await TryGetClubByNameAsync(clubName);
+            if (localClub != null && HasClubLogo(localClub))
+            {
+                _clubCache[clubName] = localClub;
+                return localClub;
+            }
+
+            if (_clubCache.TryGetValue(clubName, out ClubModel? cachedClub) && HasClubLogo(cachedClub))
             {
                 return cachedClub;
             }
 
-            // Fetch from API
             ClubModel clubInfo = await FetchClubInfoFromApi(clubName);
-
-            // Cache the result
-            _clubCache.TryAdd(clubName, clubInfo);
-
+            await PersistClubAsync(clubInfo);
+            _clubCache[clubName] = clubInfo;
             return clubInfo;
         }
 
@@ -145,6 +153,10 @@ namespace backend.api.services.helper.Club
                             if (!string.IsNullOrEmpty(club.clubLogo) || !string.IsNullOrEmpty(club.clubID))
                             {
                                 _clubCache.TryAdd(clubName, club);
+                                if (string.IsNullOrWhiteSpace(club.clubID) && !string.IsNullOrWhiteSpace(club.clubName))
+                                {
+                                    club.clubID = PlayerDataCache.GenerateClubKey(club.clubName);
+                                }
                                 return club;
                             }
                         }
@@ -264,114 +276,98 @@ namespace backend.api.services.helper.Club
         // Return the club ID (string) found by club name. Uses the Highlightly API /teams endpoint.
         public virtual async Task<string> GetClubIDByClubName(string clubName)
         {
-            List<string> nameVariants = GetClubNameVariations(clubName);
-            if (nameVariants.Count == 0)
+            string sanitizedClubName = clubName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(sanitizedClubName))
             {
-                return string.Empty;
+                throw new ArgumentException("Club name must not be empty.");
             }
 
-            foreach (string url in BuildClubLookupUrls(nameVariants))
+            ClubModel? localClub = await TryGetClubByNameAsync(sanitizedClubName);
+            if (localClub != null && !string.IsNullOrWhiteSpace(localClub.clubID))
             {
-                try
-                {
-                    HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
-                    HttpResponseMessage response = await _httpClient.SendAsync(request);
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        if (response.StatusCode != HttpStatusCode.BadRequest &&
-                            response.StatusCode != HttpStatusCode.NotFound)
-                        {
-                            Console.WriteLine($"[DEBUG] search attempt {url} returned {(int)response.StatusCode} {response.StatusCode}");
-                        }
-                        continue;
-                    }
-
-                    string content = await response.Content.ReadAsStringAsync();
-
-                    try
-                    {
-                        using JsonDocument doc = JsonDocument.Parse(content);
-                        JsonElement root = doc.RootElement;
-                        JsonHelperService jsonHelperService = new JsonHelperService();
-
-                        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
-                        {
-                            JsonElement first = root[0];
-                            if (jsonHelperService.TryGetIdFromElement(first, out string idFromArray))
-                                return idFromArray;
-                        }
-
-                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement dataProp) && dataProp.ValueKind == JsonValueKind.Array && dataProp.GetArrayLength() > 0)
-                        {
-                            JsonElement first = dataProp[0];
-                            if (jsonHelperService.TryGetIdFromElement(first, out string idFromData))
-                                return idFromData;
-                        }
-
-                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out JsonElement responseProp) && responseProp.ValueKind == JsonValueKind.Array && responseProp.GetArrayLength() > 0)
-                        {
-                            JsonElement first = responseProp[0];
-                            if (jsonHelperService.TryGetIdFromElement(first, out string idFromResponse))
-                                return idFromResponse;
-                        }
-
-                        if (jsonHelperService.TryGetIdFromElement(root, out string idFromRoot))
-                            return idFromRoot;
-                    }
-                    catch (JsonException)
-                    {
-                        // parsing failed for this candidate - try next
-                    }
-
-                    if (!string.IsNullOrEmpty(content) && content.IndexOf("\"id\"", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        return content;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[DEBUG] GetClubIDByClubName attempt failed for {url}: {ex.Message}");
-                    continue;
-                }
+                return localClub.clubID;
             }
 
-            return string.Empty;
+            ClubModel clubInfo = await FetchClubInfoFromApi(sanitizedClubName);
+            if (string.IsNullOrWhiteSpace(clubInfo.clubID) && !string.IsNullOrWhiteSpace(clubInfo.clubName))
+            {
+                clubInfo.clubID = PlayerDataCache.GenerateClubKey(clubInfo.clubName);
+            }
+
+            await PersistClubAsync(clubInfo);
+            return clubInfo.clubID;
         }
 
-        private IEnumerable<string> BuildClubLookupUrls(IEnumerable<string> nameVariants)
+        private bool HasClubLogo(ClubModel club) =>
+            !string.IsNullOrWhiteSpace(club.clubLogo);
+
+        private async Task<ClubModel?> TryGetClubByNameAsync(string clubName)
         {
-            HashSet<string> yielded = new(StringComparer.OrdinalIgnoreCase);
-
-            foreach (string variant in nameVariants)
+            if (_dbContext == null || string.IsNullOrWhiteSpace(clubName))
             {
-                if (string.IsNullOrWhiteSpace(variant))
-                {
-                    continue;
-                }
+                return null;
+            }
 
-                string trimmed = variant.Trim();
-                string encoded = Uri.EscapeDataString(trimmed);
-                string teamsUrl = $"https://{_url}/teams?name={encoded}&limit=5";
+            string trimmed = clubName.Trim();
+            return await _dbContext.Clubs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => EF.Functions.ILike(c.clubName, trimmed));
+        }
 
-                if (yielded.Add(teamsUrl))
-                {
-                    yield return teamsUrl;
-                }
+        private async Task<ClubModel?> TryGetClubByIdAsync(string clubId)
+        {
+            if (_dbContext == null || string.IsNullOrWhiteSpace(clubId))
+            {
+                return null;
+            }
 
-                string condensed = new string(trimmed.Where(char.IsLetterOrDigit).ToArray());
-                if (!string.Equals(condensed, trimmed, StringComparison.OrdinalIgnoreCase))
+            return await _dbContext.Clubs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.clubID == clubId);
+        }
+
+        private async Task PersistClubAsync(ClubModel club)
+        {
+            if (_dbContext == null || string.IsNullOrWhiteSpace(club.clubName))
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(club.clubID))
+            {
+                club.clubID = PlayerDataCache.GenerateClubKey(club.clubName);
+            }
+
+            ClubModel? existing = await _dbContext.Clubs.FindAsync(club.clubID);
+            if (existing == null)
+            {
+                _dbContext.Clubs.Add(new ClubModel
                 {
-                    string condensedUrl = $"https://{_url}/teams?name={Uri.EscapeDataString(condensed)}&limit=5";
-                    if (yielded.Add(condensedUrl))
-                    {
-                        yield return condensedUrl;
-                    }
+                    clubID = club.clubID,
+                    clubName = club.clubName,
+                    clubLogo = club.clubLogo
+                });
+            }
+            else
+            {
+                existing.clubName = club.clubName;
+                if (!string.IsNullOrWhiteSpace(club.clubLogo))
+                {
+                    existing.clubLogo = club.clubLogo;
                 }
             }
+
+            await _dbContext.SaveChangesAsync();
         }
 
         public async Task<ClubModel> GetClubInfoById(string clubId)
         {
+            ClubModel? localClub = await TryGetClubByIdAsync(clubId);
+            if (localClub != null && HasClubLogo(localClub))
+            {
+                return localClub;
+            }
+
             // Use the teams/{id} endpoint which returns id/name/logo in many APIs
             string url = $"https://{_url}/teams/{clubId}";
 
@@ -406,6 +402,12 @@ namespace backend.api.services.helper.Club
                     if (source.TryGetProperty("logoUrl", out JsonElement logoUrlProp) && logoUrlProp.ValueKind == JsonValueKind.String) club.clubLogo = logoUrlProp.GetString() ?? club.clubLogo;
                 }
 
+                if (string.IsNullOrWhiteSpace(club.clubID) && !string.IsNullOrWhiteSpace(club.clubName))
+                {
+                    club.clubID = PlayerDataCache.GenerateClubKey(club.clubName);
+                }
+
+                await PersistClubAsync(club);
                 return club;
             }
             catch (JsonException)

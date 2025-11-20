@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using backend.api.services.helper.api;
+using backend.api.services.helper.Persistence;
 using backend.api.services.helper.FootballPlayer;
 using backend.db;
 using backend.db.Models.Player;
@@ -31,6 +32,7 @@ namespace backend.api.services.Population
         private readonly string _url;
         private readonly ApplicationDbContext _dbContext;
         private readonly FootballPlayerService _footballPlayerService;
+        private readonly PlayerDataCache? _playerCache;
 
         public DatabasePopulationService(IHttpClientFactory httpClientFactory, IConfiguration config, ApplicationDbContext dbContext, FootballPlayerService footballPlayerService)
         {
@@ -41,6 +43,7 @@ namespace backend.api.services.Population
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
             _dbContext = dbContext;
             _footballPlayerService = footballPlayerService;
+            _playerCache = dbContext != null ? new PlayerDataCache(dbContext) : null;
         }
 
         public async Task<int> PopulateLeaguesAsync(bool forceRefresh = false, int limit = 100)
@@ -743,7 +746,10 @@ namespace backend.api.services.Population
                 {
                     try
                     {
-                        await SaveDetailedPlayerAsync(fetch.Player);
+                        if (_playerCache != null && fetch.Player != null)
+                        {
+                            await _playerCache.UpsertPlayerAsync(fetch.Player);
+                        }
                         result.UpdatedPlayers++;
                     }
                     catch (Exception ex)
@@ -854,7 +860,10 @@ namespace backend.api.services.Population
 
             foreach (PlayerDetailFetchResult fetch in fetchedPlayers.Where(f => f.Player != null))
             {
-                await SaveDetailedPlayerAsync(fetch.Player!);
+                if (_playerCache != null && fetch.Player != null)
+                {
+                    await _playerCache.UpsertPlayerAsync(fetch.Player);
+                }
             }
         }
 
@@ -908,222 +917,6 @@ namespace backend.api.services.Population
             }
         }
 
-        private async Task SaveDetailedPlayerAsync(PlayerModel mappedPlayer)
-        {
-            PlayerModel? existingPlayer = await _dbContext.Players
-                .Include(p => p.Rumours)
-                .Include(p => p.RelatedNews)
-                .Include(p => p.MarketValueHistory)
-                .FirstOrDefaultAsync(p => p.Id == mappedPlayer.Id);
-
-            if (existingPlayer == null)
-            {
-                existingPlayer = new PlayerModel
-                {
-                    Id = mappedPlayer.Id
-                };
-                _dbContext.Players.Add(existingPlayer);
-            }
-
-            existingPlayer.Name = mappedPlayer.Name;
-            existingPlayer.FullName = mappedPlayer.FullName;
-            existingPlayer.LogoUrl = mappedPlayer.LogoUrl;
-            existingPlayer.Age = mappedPlayer.Age;
-            existingPlayer.Height = mappedPlayer.Height;
-            existingPlayer.BirthDate = mappedPlayer.BirthDate;
-            existingPlayer.DeathDate = mappedPlayer.DeathDate;
-            existingPlayer.BirthPlace = mappedPlayer.BirthPlace;
-            existingPlayer.Citizenship = mappedPlayer.Citizenship;
-            existingPlayer.Nationality = mappedPlayer.Nationality;
-            existingPlayer.Foot = mappedPlayer.Foot;
-            existingPlayer.Position = mappedPlayer.Position;
-            existingPlayer.MainPosition = mappedPlayer.MainPosition;
-            existingPlayer.SecondaryPosition = mappedPlayer.SecondaryPosition;
-            existingPlayer.MarketValue = mappedPlayer.MarketValue;
-            existingPlayer.CurrentClub = mappedPlayer.CurrentClub;
-            existingPlayer.JoinedClubAt = mappedPlayer.JoinedClubAt;
-            existingPlayer.ContractExpiry = mappedPlayer.ContractExpiry;
-            existingPlayer.LatestContractExtension = mappedPlayer.LatestContractExtension;
-
-            await AssignClubAsync(existingPlayer, mappedPlayer.Club);
-            await AssignLeagueAsync(existingPlayer, mappedPlayer.League);
-
-            ReplaceRumours(existingPlayer, mappedPlayer.Rumours);
-            ReplaceRelatedNews(existingPlayer, mappedPlayer.RelatedNews);
-            ReplaceMarketValueHistory(existingPlayer, mappedPlayer.MarketValueHistory);
-
-            await _dbContext.SaveChangesAsync();
-        }
-
-        private void ReplaceRumours(PlayerModel player, IEnumerable<PlayerRumourModel> rumours)
-        {
-            player.Rumours ??= new List<PlayerRumourModel>();
-
-            if (player.Rumours.Count > 0)
-            {
-                _dbContext.PlayerRumours.RemoveRange(player.Rumours);
-                player.Rumours.Clear();
-            }
-
-            foreach (PlayerRumourModel rumour in rumours)
-            {
-                player.Rumours.Add(new PlayerRumourModel
-                {
-                    PlayerId = player.Id,
-                    Club = rumour.Club,
-                    RumourDate = rumour.RumourDate,
-                    TransferProbability = rumour.TransferProbability,
-                    IsCurrent = rumour.IsCurrent
-                });
-            }
-        }
-
-        private void ReplaceRelatedNews(PlayerModel player, IEnumerable<PlayerNewsModel> articles)
-        {
-            player.RelatedNews ??= new List<PlayerNewsModel>();
-
-            if (player.RelatedNews.Count > 0)
-            {
-                _dbContext.PlayerNews.RemoveRange(player.RelatedNews);
-                player.RelatedNews.Clear();
-            }
-
-            foreach (PlayerNewsModel article in articles)
-            {
-                player.RelatedNews.Add(new PlayerNewsModel
-                {
-                    PlayerId = player.Id,
-                    Url = article.Url,
-                    Date = article.Date,
-                    Title = article.Title
-                });
-            }
-        }
-
-        private void ReplaceMarketValueHistory(PlayerModel player, IEnumerable<MarketValueHistoryModel> historyItems)
-        {
-            player.MarketValueHistory ??= new List<MarketValueHistoryModel>();
-
-            if (player.MarketValueHistory.Count > 0)
-            {
-                _dbContext.MarketValueHistory.RemoveRange(player.MarketValueHistory);
-                player.MarketValueHistory.Clear();
-            }
-
-            foreach (MarketValueHistoryModel history in historyItems)
-            {
-                player.MarketValueHistory.Add(new MarketValueHistoryModel
-                {
-                    PlayerId = player.Id,
-                    RecordedDate = history.RecordedDate,
-                    Club = history.Club,
-                    Value = history.Value,
-                    Age = history.Age,
-                    Currency = history.Currency
-                });
-            }
-        }
-
-        private async Task AssignClubAsync(PlayerModel player, ClubModel? incomingClub)
-        {
-            if (incomingClub == null)
-            {
-                return;
-            }
-
-            string clubName = string.IsNullOrWhiteSpace(incomingClub.clubName) ? player.CurrentClub : incomingClub.clubName;
-            if (string.IsNullOrWhiteSpace(clubName))
-            {
-                return;
-            }
-
-            string clubId = !string.IsNullOrWhiteSpace(incomingClub.clubID)
-                ? incomingClub.clubID
-                : GenerateClubKey(clubName);
-
-            ClubModel? existingClub = await _dbContext.Clubs.FindAsync(clubId);
-            if (existingClub == null)
-            {
-                existingClub = new ClubModel
-                {
-                    clubID = clubId,
-                    clubName = clubName,
-                    clubLogo = incomingClub.clubLogo ?? string.Empty
-                };
-                _dbContext.Clubs.Add(existingClub);
-            }
-            else
-            {
-                existingClub.clubName = clubName;
-                if (!string.IsNullOrEmpty(incomingClub.clubLogo))
-                {
-                    existingClub.clubLogo = incomingClub.clubLogo;
-                }
-            }
-
-            player.Club = existingClub;
-            player.ClubId = existingClub.clubID;
-        }
-
-        private async Task AssignLeagueAsync(PlayerModel player, LeagueModel? incomingLeague)
-        {
-            if (incomingLeague == null)
-            {
-                return;
-            }
-
-            string leagueName = incomingLeague.leagueName;
-            if (string.IsNullOrWhiteSpace(leagueName))
-            {
-                return;
-            }
-
-            int leagueId = incomingLeague.leagueID != 0
-                ? incomingLeague.leagueID
-                : GenerateLeagueIdFromName(leagueName);
-
-            LeagueModel? existingLeague = await _dbContext.Leagues.FindAsync(leagueId);
-            if (existingLeague == null)
-            {
-                existingLeague = new LeagueModel
-                {
-                    leagueID = leagueId,
-                    leagueName = leagueName,
-                    leagueLogo = incomingLeague.leagueLogo
-                };
-                _dbContext.Leagues.Add(existingLeague);
-            }
-            else
-            {
-                existingLeague.leagueName = leagueName;
-                if (!string.IsNullOrEmpty(incomingLeague.leagueLogo))
-                {
-                    existingLeague.leagueLogo = incomingLeague.leagueLogo;
-                }
-            }
-
-            player.League = existingLeague;
-            player.LeagueId = existingLeague.leagueID;
-        }
-
-        private string GenerateClubKey(string clubName)
-        {
-            string cleaned = clubName.Trim().ToLowerInvariant();
-            cleaned = Regex.Replace(cleaned, @"[^a-z0-9]+", "-").Trim('-');
-            return string.IsNullOrEmpty(cleaned) ? Guid.NewGuid().ToString("N") : cleaned;
-        }
-
-        private int GenerateLeagueIdFromName(string leagueName)
-        {
-            using SHA256 sha = SHA256.Create();
-            byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(leagueName));
-            int candidate = BitConverter.ToInt32(hash, 0) & int.MaxValue;
-            if (candidate == 0)
-            {
-                candidate = (leagueName.GetHashCode(StringComparison.OrdinalIgnoreCase) & int.MaxValue) + 1;
-            }
-            return candidate;
-        }
 
         /// <summary>
         /// Counts the number of players in a JSON response

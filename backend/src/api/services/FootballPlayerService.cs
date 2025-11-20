@@ -5,11 +5,13 @@ using backend.api.services.helper.api;
 using backend.api.services.helper.Club;
 using backend.api.services.helper.JsonHelper;
 using backend.api.services.helper.League;
+using backend.api.services.helper.Persistence;
 using backend.db;
 using backend.db.Models.Club;
 using backend.db.Models.ClubDetails;
 using backend.db.Models.Player;
 using backend.db.Models.League;
+using backend.db.Models.Transfer;
 using backend.db.Models.TransferHistoryResponse;
 using backend.db.Models.TransferWithClubLogos;
 using Backend.api.mapping.league;
@@ -33,6 +35,7 @@ namespace backend.api.services.helper.FootballPlayer {
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;
         private readonly ApplicationDbContext? _dbContext;
+        private readonly PlayerDataCache? _playerCache;
 
 
         public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext = null) {
@@ -41,6 +44,7 @@ namespace backend.api.services.helper.FootballPlayer {
             _dbContext = dbContext;
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
+            _playerCache = dbContext != null ? new PlayerDataCache(dbContext) : null;
 
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
@@ -49,149 +53,26 @@ namespace backend.api.services.helper.FootballPlayer {
 
 
         public async Task<PlayerModel> GetPlayerStats(int playerId) {
-            // Use absolute API endpoint URL
-            string url = $"https://{_url}/players/{playerId}";
-            HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
-            HttpResponseMessage response = await _httpClient.SendAsync(request);
-
-            if (!response.IsSuccessStatusCode)
-                throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
-
-            string json = await response.Content.ReadAsStringAsync();
-
-            // Parse the JSON array response
-            FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
-
-            if (apiResponse == null || apiResponse.Length == 0)
-                throw new Exception("No player data found");
-
-            playerDTO mapper = new playerDTO();
-            PlayerModel player = await mapper.MapToPlayerModel(apiResponse[0]);
-
-            // Try to enrich player with club logo by resolving club id and fetching club info
-            if (!string.IsNullOrEmpty(player.Club.clubName)) {
-                try {
-                    ClubService clubService = new ClubService(_httpClient, _config);
-                    string clubSearchResult = await clubService.GetClubIDByClubName(player.Club.clubName);
-                    string clubId = clubSearchResult;
-
-                    // If the search result looks like JSON, try to extract an id
-                    if (!string.IsNullOrEmpty(clubSearchResult) && (clubSearchResult.TrimStart().StartsWith("{") || clubSearchResult.TrimStart().StartsWith("["))) {
-                        try {
-                            using JsonDocument doc2 = JsonDocument.Parse(clubSearchResult);
-                            JsonElement root2 = doc2.RootElement;
-                            string extracted = string.Empty;
-
-                            if (root2.ValueKind == JsonValueKind.Array && root2.GetArrayLength() > 0) {
-                                _helper.TryGetIdFromElement(root2[0], out extracted);
-                            } else if (root2.ValueKind == JsonValueKind.Object && root2.TryGetProperty("response", out JsonElement resp2) && resp2.ValueKind == JsonValueKind.Array && resp2.GetArrayLength() > 0) {
-                                _helper.TryGetIdFromElement(resp2[0], out extracted);
-                            } else {
-                                _helper.TryGetIdFromElement(root2, out extracted);
-                            }
-
-                            if (!string.IsNullOrEmpty(extracted))
-                                clubId = extracted;
-
-                        } catch { /* ignore parse errors, keep raw result */
-                        }
-                    }
-
-                    // If we now have something that looks like an id, call GetClubInfoById
-                    if (!string.IsNullOrEmpty(clubId)) {
-                        try {
-                            ClubModel clubInfo = await clubService.GetClubInfoById(clubId);
-                            if (!string.IsNullOrEmpty(clubInfo.clubLogo))
-                                player.Club.clubLogo = clubInfo.clubLogo;
-
-                            if (!string.IsNullOrEmpty(clubInfo.clubID))
-                                player.Club.clubID = clubInfo.clubID;
-                        } catch { /* ignore failures and return player without logo */
-                        }
-                    }
-                } catch (Exception ex) {
-                    Console.WriteLine($"[DEBUG] club enrichment failed: {ex.Message}");
-                }
-            }
-
-            return player;
+            return await EnsurePlayerDataAsync(
+                playerId,
+                PlayerDataRequirements.BasicProfile | PlayerDataRequirements.Transfers);
         }
 
         public async Task<PlayerModel> GetPlayerWithClubLogo(int playerId) {
-            // First get the player data
-            PlayerModel player = await GetPlayerStats(playerId);
-
-            // Then get the club logo if club name is available
-            if (!string.IsNullOrEmpty(player.Club.clubName)) {
-
-                try {
-                    ClubService clubService = new ClubService(_httpClient, _config);
-                    ClubModel clubInfo = await clubService.GetClubInfo(player.Club.clubName);
-                    player.Club.clubLogo = clubInfo.clubLogo;
-                } catch (Exception ex) {
-                    // If club logo fetch fails, continue with player data
-                    Console.WriteLine($"Warning: Could not fetch club logo for {player.Club.clubName}: {ex.Message}");
-                }
-            }
-
-            return player;
+            return await EnsurePlayerDataAsync(
+                playerId,
+                PlayerDataRequirements.BasicProfile |
+                PlayerDataRequirements.ClubLogo |
+                PlayerDataRequirements.Transfers);
         }
 
         public async Task<PlayerModel> GetPlayerStatistics(int playerId) {
-            // Get the player data with club logo
-            PlayerModel player = await GetPlayerWithClubLogo(playerId);
-
-            // Fetch player statistics to get league information
-            string url = $"https://{_url}/players/{playerId}/statistics";
-            HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
-            HttpResponseMessage response = await _httpClient.SendAsync(request);
-
-            if (response.IsSuccessStatusCode) {
-                string json = await response.Content.ReadAsStringAsync();
-
-                try {
-                    FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
-
-                    if (statsResponse != null && statsResponse.Length > 0 && statsResponse[0].PerCompetition.Count > 0) {
-                        string? clubName = player.Club?.clubName;
-
-                        List<FootballPlayerCompetitionStatisticsAPIModel> competitions = statsResponse[0].PerCompetition
-                            .Where(c => !string.IsNullOrWhiteSpace(c.League))
-                            .OrderBy(c => GetCompetitionPriority(c, clubName))
-                            .ThenByDescending(c => ParseSeasonYear(c.Season))
-                            .ToList();
-
-                        string? fallbackLeagueName = null;
-
-                        foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions) {
-                            string leagueName = competition.League.Trim();
-                            fallbackLeagueName ??= leagueName;
-
-                            try {
-                                LeagueService leagueService = new LeagueService(_httpClient, _config);
-                                LeagueAPIModel leagueInfo = await leagueService.GetLeagueInfo(leagueName);
-                                leaugeDTO mapper = new leaugeDTO();
-                                player.League = await mapper.MapToLeagueModle(leagueInfo);
-                                fallbackLeagueName = null;
-                                break;
-                            } catch (Exception ex) {
-                                Console.WriteLine($"Warning: Could not fetch league info for {leagueName}: {ex.Message}");
-                            }
-                        }
-
-                        if (!string.IsNullOrEmpty(fallbackLeagueName)) {
-                            player.League ??= new LeagueModel();
-                            player.League.leagueName = fallbackLeagueName;
-                        }
-                    }
-                } catch (Exception ex) {
-                    Console.WriteLine($"Warning: Could not parse player statistics for player {playerId}: {ex.Message}");
-                }
-            } else {
-                Console.WriteLine($"Warning: Failed to fetch statistics for player {playerId} (status: {response.StatusCode})");
-            }
-
-            return player;
+            return await EnsurePlayerDataAsync(
+                playerId,
+                PlayerDataRequirements.BasicProfile |
+                PlayerDataRequirements.ClubLogo |
+                PlayerDataRequirements.LeagueInfo |
+                PlayerDataRequirements.Transfers);
         }
 
 
@@ -200,104 +81,11 @@ namespace backend.api.services.helper.FootballPlayer {
         /// Uses caching for efficient bulk processing
         /// </summary>
         public async Task<TransferHistoryResponseModel> GetPlayerTransferHistory(int playerId) {
-            // Fetch player data
-            FootballPlayerAPIModel playerData = await FetchPlayerData(playerId);
+            PlayerModel player = await EnsurePlayerDataAsync(
+                playerId,
+                PlayerDataRequirements.BasicProfile | PlayerDataRequirements.Transfers);
 
-            // Filter and sort transfers
-            List<FootballPlayerTransferAPIModel> validTransfers = FilterValidTransfers(playerData.Transfers);
-
-            // Create response with enriched transfer data
-            TransferHistoryResponseModel transferHistory = new TransferHistoryResponseModel {
-                PlayerId = playerData.Id,
-                PlayerName = playerData.Name,
-                Transfers = new List<TransferWithClubLogosModel>()
-            };
-
-            // Enrich each transfer with club logos
-            foreach (FootballPlayerTransferAPIModel transfer in validTransfers) {
-                TransferWithClubLogosModel enrichedTransfer = await EnrichTransferWithClubLogos(transfer);
-                transferHistory.Transfers.Add(enrichedTransfer);
-            }
-
-            return transferHistory;
-        }
-
-        /// <summary>
-        /// Fetches player data from API
-        /// </summary>
-        private async Task<FootballPlayerAPIModel> FetchPlayerData(int playerId) {
-            string url = $"https://{_url}/players/{playerId}";
-            HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
-            HttpResponseMessage response = await _httpClient.SendAsync(request);
-
-            if (!response.IsSuccessStatusCode)
-                throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
-
-            string json = await response.Content.ReadAsStringAsync();
-            FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
-
-            if (apiResponse == null || apiResponse.Length == 0)
-                throw new Exception("No player data found");
-
-            return apiResponse[0];
-        }
-
-        /// <summary>
-        /// Filters transfers to only include valid clubs (excludes "No Club", youth teams, etc.)
-        /// </summary>
-        private List<FootballPlayerTransferAPIModel> FilterValidTransfers(List<FootballPlayerTransferAPIModel> transfers) {
-            return transfers
-                .Where(t => _helper.IsValidClub(t.To) && _helper.IsValidClub(t.From))
-                .OrderBy(t => t.Season)
-                .ThenBy(t => t.TransferDate)
-                .ToList();
-        }
-
-        /// <summary>
-        /// Enriches a transfer with club logos and IDs
-        /// </summary>
-        private async Task<TransferWithClubLogosModel> EnrichTransferWithClubLogos(FootballPlayerTransferAPIModel transfer) {
-            TransferWithClubLogosModel enrichedTransfer = new TransferWithClubLogosModel {
-                Season = transfer.Season,
-                TransferDate = transfer.TransferDate,
-                Type = transfer.Type,
-                Fee = string.IsNullOrEmpty(transfer.Fee) ? "Free" : transfer.Fee,
-                MarketValue = transfer.MarketValue,
-                FromClub = new ClubDetailsModel {
-                    Name = transfer.From
-                },
-                ToClub = new ClubDetailsModel {
-                    Name = transfer.To
-                }
-            };
-
-            ClubService clubService = new ClubService(_httpClient, _config);
-
-            // Fetch club logos in parallel for better performance
-            Task<ClubModel> fromClubTask = clubService.GetClubInfo(transfer.From);
-            Task<ClubModel> toClubTask = clubService.GetClubInfo(transfer.To);
-
-            await Task.WhenAll(fromClubTask, toClubTask);
-
-            // Set "From" club details
-            try {
-                ClubModel fromClubInfo = await fromClubTask;
-                enrichedTransfer.FromClub.Logo = fromClubInfo.clubLogo;
-                enrichedTransfer.FromClub.Id = fromClubInfo.clubID;
-            } catch (Exception ex) {
-                Console.WriteLine($"Warning: Could not fetch club logo for {transfer.From}: {ex.Message}");
-            }
-
-            // Set "To" club details
-            try {
-                ClubModel toClubInfo = await toClubTask;
-                enrichedTransfer.ToClub.Logo = toClubInfo.clubLogo;
-                enrichedTransfer.ToClub.Id = toClubInfo.clubID;
-            } catch (Exception ex) {
-                Console.WriteLine($"Warning: Could not fetch club logo for {transfer.To}: {ex.Message}");
-            }
-
-            return enrichedTransfer;
+            return await BuildTransferHistoryResponse(player);
         }
 
         /// <summary>
@@ -372,7 +160,9 @@ namespace backend.api.services.helper.FootballPlayer {
 
             int fetchLimit = Math.Max(Math.Max(limit * 2, 10), 5);
             string url = $"https://{_url}/players?name={Uri.EscapeDataString(sanitizedName)}&limit={fetchLimit}";
-            return await TryFetchCandidates(url, sanitizedName);
+            List<PlayerSearchCandidate> candidates = await TryFetchCandidates(url, sanitizedName);
+            await CacheSearchCandidatesAsync(candidates);
+            return candidates;
         }
 
         private async Task<List<PlayerSearchCandidate>> TryFetchCandidates(string url, string searchTerm) {
@@ -515,6 +305,283 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ThenBy(c => c.Id)
                 .Take(limit)
                 .ToList();
+        }
+
+        private async Task<PlayerModel> EnsurePlayerDataAsync(int playerId, PlayerDataRequirements requirements) {
+            PlayerModel? player = await GetCachedPlayerAsync(playerId);
+            PlayerDataRequirements missing = DetermineMissingRequirements(player, requirements);
+            PlayerDataRequirements initialMissing = missing;
+
+            if (missing.HasFlag(PlayerDataRequirements.BasicProfile) || player == null) {
+                player = await FetchPlayerProfileFromApiAsync(playerId);
+                missing = DetermineMissingRequirements(player, requirements);
+            }
+
+            if (player == null) {
+                throw new Exception($"Unable to load player {playerId} from API or cache.");
+            }
+
+            if (missing.HasFlag(PlayerDataRequirements.ClubLogo)) {
+                await EnsureClubDetailsAsync(player);
+                missing = DetermineMissingRequirements(player, requirements);
+            }
+
+            if (missing.HasFlag(PlayerDataRequirements.LeagueInfo)) {
+                await EnsureLeagueInfoAsync(player);
+                missing = DetermineMissingRequirements(player, requirements);
+            }
+
+            bool replaceCollections = initialMissing.HasFlag(PlayerDataRequirements.BasicProfile) ||
+                                      initialMissing.HasFlag(PlayerDataRequirements.Transfers);
+
+            if (_playerCache != null) {
+                await _playerCache.UpsertPlayerAsync(player, replaceCollections);
+                player = await GetCachedPlayerAsync(playerId) ?? player;
+            }
+
+            return player;
+        }
+
+        private async Task<PlayerModel?> GetCachedPlayerAsync(int playerId) {
+            if (_playerCache == null) {
+                return null;
+            }
+
+            return await _playerCache.GetCachedPlayerAsync(playerId);
+        }
+
+        private PlayerDataRequirements DetermineMissingRequirements(PlayerModel? player, PlayerDataRequirements desired) {
+            PlayerDataRequirements missing = PlayerDataRequirements.None;
+
+            if (desired.HasFlag(PlayerDataRequirements.BasicProfile) && !HasBasicProfile(player)) {
+                missing |= PlayerDataRequirements.BasicProfile;
+            }
+
+            if (desired.HasFlag(PlayerDataRequirements.ClubLogo) && !HasClubLogo(player)) {
+                missing |= PlayerDataRequirements.ClubLogo;
+            }
+
+            if (desired.HasFlag(PlayerDataRequirements.LeagueInfo) && !HasLeagueInfo(player)) {
+                missing |= PlayerDataRequirements.LeagueInfo;
+            }
+
+            if (desired.HasFlag(PlayerDataRequirements.Transfers) && !HasTransferData(player)) {
+                missing |= PlayerDataRequirements.Transfers;
+            }
+
+            return missing;
+        }
+
+        private static bool HasBasicProfile(PlayerModel? player) =>
+            player != null &&
+            !string.IsNullOrWhiteSpace(player.Name) &&
+            !string.IsNullOrWhiteSpace(player.Position) &&
+            player.Club != null &&
+            !string.IsNullOrWhiteSpace(player.Club.clubName);
+
+        private static bool HasClubLogo(PlayerModel? player) =>
+            player?.Club != null &&
+            !string.IsNullOrWhiteSpace(player.Club.clubLogo);
+
+        private static bool HasLeagueInfo(PlayerModel? player) =>
+            player?.League != null &&
+            !string.IsNullOrWhiteSpace(player.League.leagueName);
+
+        private static bool HasTransferData(PlayerModel? player) =>
+            player?.Transfers != null;
+
+        private async Task<PlayerModel> FetchPlayerProfileFromApiAsync(int playerId) {
+            string url = $"https://{_url}/players/{playerId}";
+            HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+            HttpResponseMessage response = await _httpClient.SendAsync(request);
+
+            if (!response.IsSuccessStatusCode) {
+                throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
+            }
+
+            string json = await response.Content.ReadAsStringAsync();
+            FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
+
+            if (apiResponse == null || apiResponse.Length == 0) {
+                throw new Exception("No player data found");
+            }
+
+            playerDTO mapper = new playerDTO();
+            return await mapper.MapToPlayerModel(apiResponse[0]);
+        }
+
+        private async Task EnsureClubDetailsAsync(PlayerModel player) {
+            if (HasClubLogo(player) || string.IsNullOrWhiteSpace(player.Club?.clubName)) {
+                return;
+            }
+
+            try {
+                ClubService clubService = new ClubService(_httpClient, _config, _dbContext);
+                string? clubId = await clubService.GetClubIDByClubName(player.Club.clubName);
+                ClubModel clubInfo;
+
+                if (!string.IsNullOrEmpty(clubId)) {
+                    clubInfo = await clubService.GetClubInfoById(clubId);
+                } else {
+                    clubInfo = await clubService.GetClubInfo(player.Club.clubName);
+                }
+
+                if (!string.IsNullOrWhiteSpace(clubInfo.clubLogo)) {
+                    player.Club.clubLogo = clubInfo.clubLogo;
+                }
+
+                if (!string.IsNullOrWhiteSpace(clubInfo.clubID)) {
+                    player.Club.clubID = clubInfo.clubID;
+                }
+            } catch (Exception ex) {
+                Console.WriteLine($"[DEBUG] club enrichment failed: {ex.Message}");
+            }
+        }
+
+        private async Task EnsureLeagueInfoAsync(PlayerModel player) {
+            if (HasLeagueInfo(player)) {
+                return;
+            }
+
+            string url = $"https://{_url}/players/{player.Id}/statistics";
+            HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+            HttpResponseMessage response = await _httpClient.SendAsync(request);
+
+            if (!response.IsSuccessStatusCode) {
+                Console.WriteLine($"Warning: Failed to fetch statistics for player {player.Id} (status: {response.StatusCode})");
+                return;
+            }
+
+            string json = await response.Content.ReadAsStringAsync();
+
+            try {
+                FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
+
+                if (statsResponse == null || statsResponse.Length == 0 || statsResponse[0].PerCompetition.Count == 0) {
+                    return;
+                }
+
+                string? clubName = player.Club?.clubName;
+                List<FootballPlayerCompetitionStatisticsAPIModel> competitions = statsResponse[0].PerCompetition
+                    .Where(c => !string.IsNullOrWhiteSpace(c.League))
+                    .OrderBy(c => GetCompetitionPriority(c, clubName))
+                    .ThenByDescending(c => ParseSeasonYear(c.Season))
+                    .ToList();
+
+                string? fallbackLeagueName = null;
+
+                foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions) {
+                    string leagueName = competition.League.Trim();
+                    fallbackLeagueName ??= leagueName;
+
+                    try {
+                        LeagueService leagueService = new LeagueService(_httpClient, _config, _dbContext);
+                        LeagueAPIModel leagueInfo = await leagueService.GetLeagueInfo(leagueName);
+                        leaugeDTO mapper = new leaugeDTO();
+                        player.League = await mapper.MapToLeagueModle(leagueInfo);
+                        fallbackLeagueName = null;
+                        break;
+                    } catch (Exception ex) {
+                        Console.WriteLine($"Warning: Could not fetch league info for {leagueName}: {ex.Message}");
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(fallbackLeagueName)) {
+                    player.League ??= new LeagueModel();
+                    player.League.leagueName = fallbackLeagueName;
+                }
+            } catch (Exception ex) {
+                Console.WriteLine($"Warning: Could not parse player statistics for player {player.Id}: {ex.Message}");
+            }
+        }
+
+        private async Task<TransferHistoryResponseModel> BuildTransferHistoryResponse(PlayerModel player) {
+            List<TransferModel> transfers = player.Transfers ?? new List<TransferModel>();
+            List<TransferModel> validTransfers = FilterValidTransfers(transfers);
+
+            TransferHistoryResponseModel transferHistory = new TransferHistoryResponseModel {
+                PlayerId = player.Id,
+                PlayerName = player.Name,
+                Transfers = new List<TransferWithClubLogosModel>()
+            };
+
+            foreach (TransferModel transfer in validTransfers) {
+                TransferWithClubLogosModel enrichedTransfer = await EnrichTransferWithClubLogos(transfer);
+                transferHistory.Transfers.Add(enrichedTransfer);
+            }
+
+            return transferHistory;
+        }
+
+        private List<TransferModel> FilterValidTransfers(IEnumerable<TransferModel> transfers) {
+            return transfers
+                .Where(t => _helper.IsValidClub(t.To) && _helper.IsValidClub(t.From))
+                .OrderBy(t => t.Season)
+                .ThenBy(t => t.TransferDate)
+                .ToList();
+        }
+
+        private async Task<TransferWithClubLogosModel> EnrichTransferWithClubLogos(TransferModel transfer) {
+            TransferWithClubLogosModel enrichedTransfer = new TransferWithClubLogosModel {
+                Season = transfer.Season,
+                TransferDate = transfer.TransferDate,
+                Type = transfer.Type,
+                Fee = string.IsNullOrEmpty(transfer.Fee) ? "Free" : transfer.Fee,
+                MarketValue = transfer.MarketValue,
+                FromClub = new ClubDetailsModel { Name = transfer.From },
+                ToClub = new ClubDetailsModel { Name = transfer.To }
+            };
+
+            ClubService clubService = new ClubService(_httpClient, _config, _dbContext);
+
+            Task<ClubModel> fromClubTask = clubService.GetClubInfo(transfer.From);
+            Task<ClubModel> toClubTask = clubService.GetClubInfo(transfer.To);
+
+            await Task.WhenAll(fromClubTask, toClubTask);
+
+            try {
+                ClubModel fromClubInfo = await fromClubTask;
+                enrichedTransfer.FromClub.Logo = fromClubInfo.clubLogo;
+                enrichedTransfer.FromClub.Id = fromClubInfo.clubID;
+            } catch (Exception ex) {
+                Console.WriteLine($"Warning: Could not fetch club logo for {transfer.From}: {ex.Message}");
+            }
+
+            try {
+                ClubModel toClubInfo = await toClubTask;
+                enrichedTransfer.ToClub.Logo = toClubInfo.clubLogo;
+                enrichedTransfer.ToClub.Id = toClubInfo.clubID;
+            } catch (Exception ex) {
+                Console.WriteLine($"Warning: Could not fetch club logo for {transfer.To}: {ex.Message}");
+            }
+
+            return enrichedTransfer;
+        }
+
+        private async Task CacheSearchCandidatesAsync(IEnumerable<PlayerSearchCandidate> candidates) {
+            if (_playerCache == null) {
+                return;
+            }
+
+            foreach (PlayerSearchCandidate candidate in candidates) {
+                PlayerModel stub = new PlayerModel {
+                    Id = candidate.Id,
+                    Name = candidate.Name,
+                    FullName = string.IsNullOrWhiteSpace(candidate.FullName) ? candidate.Name : candidate.FullName!,
+                    LogoUrl = candidate.LogoUrl ?? string.Empty
+                };
+
+                await _playerCache.UpsertPlayerAsync(stub, replaceCollections: false);
+            }
+        }
+
+        [Flags]
+        private enum PlayerDataRequirements {
+            None = 0,
+            BasicProfile = 1,
+            ClubLogo = 2,
+            LeagueInfo = 4,
+            Transfers = 8
         }
 
         private sealed class PlayerSearchCandidate {
