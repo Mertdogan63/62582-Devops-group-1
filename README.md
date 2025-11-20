@@ -1,4 +1,5 @@
 # DevopsGroup1ProjectBackend
+[![CI/CD Pipeline](https://github.com/SMan0103/62582-Devops-group-1/actions/workflows/Test_Build_Backend.yml/badge.svg)](https://github.com/SMan0103/62582-Devops-group-1/actions)
 
 ## Football API Backend
 

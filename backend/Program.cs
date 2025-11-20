@@ -3,14 +3,17 @@ using backend.api.services.helper.FootballPlayer;
 using backend.api.services.helper.League;
 using backend.api.services.Population;
 using backend.db;
+using Backend.Api.Logging;
 using DotNetEnv;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using System.Net.Http;
 using Npgsql;
+using Serilog;
+using Serilog.Events;
+using System.Net.Http;
 
 // Load environment variables from .env file (if present)
 LoadEnvFromKnownLocations();
@@ -23,10 +26,18 @@ IConfigurationRoot configuration = new ConfigurationBuilder()
     .AddEnvironmentVariables()
     .Build();
 
-WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+// Configure Serilog as the global logger. Reads settings from configuration if present.
+Log.Logger = new LoggerConfiguration()
+    .ReadFrom.Configuration(configuration)
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.File("logs/app-.log", rollingInterval: RollingInterval.Day)
+    .CreateLogger();
 
-builder.Logging.ClearProviders();
-builder.Logging.AddConsole();
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.Host.UseSerilog();
+
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Debug);
 builder.Logging.AddFilter("System.Net.Http.HttpClient.*", LogLevel.Debug);
 
@@ -70,10 +81,12 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // Add CORS for frontend connection
-builder.Services.AddCors(options => {
+builder.Services.AddCors(options =>
+{
     options.AddPolicy("AllowAll",
-        builder => {
-            builder
+        policyBuilder =>
+        {
+            policyBuilder
                 .AllowAnyOrigin()
                 .AllowAnyMethod()
                 .AllowAnyHeader();
@@ -89,20 +102,18 @@ builder.Services.AddScoped<DatabasePopulationService>();
 // Register the main service interface
 builder.Services.AddScoped<Backend.Services.Interfaces.IHightlyFootballService, backend.api.services.HightlyFootballService>();
 
-Console.WriteLine("🚀 Starting Football API Test...");
-Console.WriteLine("================================");
-
-// Provide an HttpClient and configuration to the test class (constructor expects them)
-using HttpClient httpClient = new HttpClient();
-HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
-await test.TestPlayerStats();
+builder.Services.AddSingleton<ClubLogger>();
+builder.Services.AddSingleton<FootballPlayerLogger>();
+builder.Services.AddSingleton<LeagueLogger>();
 
 // Track whether HTTPS is enabled
 bool isHttpsEnabled = false;
 
-builder.WebHost.ConfigureKestrel(options => {
+builder.WebHost.ConfigureKestrel(options =>
+{
     options.ListenAnyIP(5000,
-        listenOptions => {
+        listenOptions =>
+        {
             // Try to get certificate configuration from environment variables first, then fall back to appsettings
             string? certificatePath = Environment.GetEnvironmentVariable("KESTREL_CERTIFICATE_PATH")
                 ?? configuration["Kestrel:Certificates:Default:Path"];
@@ -110,20 +121,37 @@ builder.WebHost.ConfigureKestrel(options => {
                 ?? configuration["Kestrel:Certificates:Default:Password"];
 
             // Only use HTTPS if certificate is configured (optional for Docker/Production without certs)
-            if (!string.IsNullOrEmpty(certificatePath) && !string.IsNullOrEmpty(certificatePassword)) {
-                if (File.Exists(certificatePath)) {
+            if (!string.IsNullOrEmpty(certificatePath) && !string.IsNullOrEmpty(certificatePassword))
+            {
+                if (File.Exists(certificatePath))
+                {
                     listenOptions.UseHttps(certificatePath, certificatePassword);
                     isHttpsEnabled = true;
-                    Console.WriteLine("✅ HTTPS enabled with certificate.");
-                } else {
-                    Console.WriteLine($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
+                    Log.Information("✅ HTTPS enabled with certificate.");
                 }
-            } else {
-                Console.WriteLine("ℹ️  No HTTPS certificate configured. Running HTTP only.");
+                else
+                {
+                    Log.Information($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
+                }
+            }
+            else
+            {
+                Log.Information("ℹ️  No HTTPS certificate configured. Running HTTP only.");
             }
         });
 });
+
 WebApplication app = builder.Build();
+
+ILogger<Program> logger = app.Services.GetRequiredService<ILogger<Program>>();
+
+logger.LogInformation("🚀 Starting Football API Test...");
+logger.LogInformation("================================");
+
+// Provide an HttpClient and configuration to the test class (constructor expects them)
+using HttpClient httpClient = new HttpClient();
+HightlyFootballServiceTest test = new HightlyFootballServiceTest(httpClient, configuration);
+await test.TestPlayerStats();
 
 bool runPopulationOnStartup =
     string.Equals(Environment.GetEnvironmentVariable("ENABLE_DB_POPULATION_ON_STARTUP"), "true", StringComparison.OrdinalIgnoreCase) ||
@@ -203,13 +231,15 @@ else
     await EnsureDatabaseCreatedAsync(app);
 }
 
-if (app.Environment.IsDevelopment()) {
+if (app.Environment.IsDevelopment())
+{
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
 // Security headers for HTTPS
-if (!app.Environment.IsDevelopment()) {
+if (!app.Environment.IsDevelopment())
+{
     // HSTS (HTTP Strict Transport Security) - tells browsers to only use HTTPS
     app.UseHsts();
 }
@@ -219,12 +249,16 @@ if (!app.Environment.IsDevelopment()) {
 
 app.UseCors("AllowAll");
 app.UseAuthorization();
+// Correlation ID middleware to include a CorrelationId in logs and responses
+app.UseMiddleware<Backend.Api.Middleware.CorrelationIdMiddleware>();
 app.MapControllers();
 
-Console.WriteLine("================================");
+logger.LogInformation("================================");
 string protocol = isHttpsEnabled ? "https" : "http";
-Console.WriteLine($"Backend server is running on {protocol}://localhost:5000");
-Console.WriteLine("✅ Test completed. Press any key to exit...");
+logger.LogInformation("Backend server is running on {Protocol}://localhost:5000", protocol);
+logger.LogInformation("✅ Test completed. Press any key to exit...");
+app.Run();
+Console.ReadKey();
 
 static async Task EnsureDatabaseCreatedAsync(WebApplication app)
 {
@@ -280,8 +314,6 @@ void LoadEnvFromKnownLocations()
         Env.Load();
     }
 }
-app.Run();
-Console.ReadKey();
 
 static bool IsAuthenticationFailure(Exception? ex)
 {

@@ -6,6 +6,8 @@ using backend.db;
 using backend.db.Models.League;
 using DevopsGroup1ProjectBackend.DTOs.League;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace backend.api.services.helper.League
 {
@@ -21,25 +23,34 @@ namespace backend.api.services.helper.League
         private readonly JsonHelperService _helper;
         private readonly IConfiguration _config;
         private readonly ApplicationDbContext? _dbContext;
+        private readonly ILogger<LeagueService> _logger;
 
 
 
-        public LeagueService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext = null)
+        public LeagueService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, ILogger<LeagueService> logger)
         {
             _httpClient = httpClient;
             _config = config;
             _dbContext = dbContext;
             _apiService = new APIService(_httpClient, _config);
             _helper = new JsonHelperService();
+            _logger = logger ?? NullLogger<LeagueService>.Instance;
             
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
+        public LeagueService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext = null)
+            : this(httpClient, config, dbContext, NullLogger<LeagueService>.Instance)
+        {
+        }
+
         
     public async Task<LeagueAPIModel> GetLeagueInfo(string leagueName)
     {
+        _logger.LogInformation("GetLeagueInfo called for {LeagueName}", leagueName);
+
         LeagueModel? localLeague = await TryGetLeagueAsync(leagueName);
         if (localLeague != null && HasLeagueLogo(localLeague))
         {
@@ -57,8 +68,13 @@ namespace backend.api.services.helper.League
 
         HttpResponseMessage response = await _httpClient.SendAsync(request);
 
+        _logger.LogInformation("External API call {Method} {Url} returned {StatusCode}", "GET", url, response.StatusCode);
+
         if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("Failed to fetch league data for {LeagueName}: {Status}", leagueName, response.StatusCode);
             throw new Exception($"Error fetching league data. Status: {response.StatusCode}");
+        }
 
         string json = await response.Content.ReadAsStringAsync();
 
@@ -85,7 +101,12 @@ namespace backend.api.services.helper.League
         LeagueAPIModel? apiResponse = JsonSerializer.Deserialize<LeagueAPIModel>(source.GetRawText(), options);
 
         if (apiResponse == null)
+        {
+            _logger.LogError("Unable to parse league information from API response for {LeagueName}", leagueName);
             throw new Exception("Unable to parse league information from API response.");
+        }
+
+        _logger.LogInformation("Successfully retrieved league info for {LeagueName} (id={LeagueId})", leagueName, apiResponse.id);
 
         await PersistLeagueAsync(apiResponse);
         return apiResponse;
@@ -159,6 +180,7 @@ namespace backend.api.services.helper.League
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Could not find league ID for {LeagueName}", leagueName);
             throw new Exception($"Could not find league ID for {leagueName}: {ex.Message}");
         }
     }

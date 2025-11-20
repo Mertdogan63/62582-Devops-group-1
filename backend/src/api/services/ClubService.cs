@@ -1,40 +1,49 @@
+using System.Collections.Concurrent;
+using System.Linq;
+using System.Net;
 using System.Text.Json;
 using backend.api.services.helper.api;
 using backend.api.services.helper.JsonHelper;
 using backend.api.services.helper.Persistence;
 using backend.db;
 using backend.db.Models.Club;
-using System.Collections.Concurrent;
-using System.Linq;
-using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace backend.api.services.helper.Club
 {
     public class ClubService
     {
-
-
-        private readonly APIService _apiService; 
+        private readonly APIService _apiService;
         private readonly HttpClient _httpClient;
         private readonly string _url;
         private readonly IConfiguration _config;
         private readonly ApplicationDbContext? _dbContext;
         private readonly ConcurrentDictionary<string, ClubModel> _clubCache = new();
+        private readonly ILogger<ClubService> _logger;
 
-
-        public ClubService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext = null)
+        public ClubService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, ILogger<ClubService> logger)
         {
             _httpClient = httpClient;
             _config = config;
             _dbContext = dbContext;
             _apiService = new APIService(_httpClient, _config);
-            
-            // Initialize _url from configuration
+            _logger = logger ?? NullLogger<ClubService>.Instance;
+
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
+        public ClubService(HttpClient httpClient, IConfiguration config)
+            : this(httpClient, config, null, NullLogger<ClubService>.Instance)
+        {
+        }
+
+        public ClubService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext)
+            : this(httpClient, config, dbContext, NullLogger<ClubService>.Instance)
+        {
+        }
 
         /// <summary>
         /// Fetches club information with caching to optimize bulk operations
@@ -64,10 +73,8 @@ namespace backend.api.services.helper.Club
         /// </summary>
         private async Task<ClubModel> FetchClubInfoFromApi(string clubName)
         {
-            // Get name variations to try
             List<string> namesToTry = GetClubNameVariations(clubName);
 
-            // If no names to try (youth/reserve team), return early
             if (namesToTry.Count == 0)
             {
                 return new ClubModel { clubName = clubName };
@@ -82,7 +89,10 @@ namespace backend.api.services.helper.Club
                     HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
                     HttpResponseMessage response = await _httpClient.SendAsync(request);
                     if (!response.IsSuccessStatusCode)
-                        continue; // try next variant
+                    {
+                        _logger.LogDebug("FetchClubInfoFromApi attempt for {Variant} returned {StatusCode}", nameVariant, response.StatusCode);
+                        continue;
+                    }
 
                     string json = await response.Content.ReadAsStringAsync();
 
@@ -93,17 +103,14 @@ namespace backend.api.services.helper.Club
 
                         JsonElement? matchedTeam = null;
 
-                        // Highlightly API returns {data: [...], pagination: {...}, plan: {...}}
-                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data)
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement data)
                             && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
                         {
-                            // Try to find best match from results
                             foreach (JsonElement item in data.EnumerateArray())
                             {
                                 if (item.TryGetProperty("name", out JsonElement teamNameProp))
                                 {
-                                    string teamName = teamNameProp.GetString() ?? "";
-                                    // Check for exact or close match
+                                    string teamName = teamNameProp.GetString() ?? string.Empty;
                                     if (teamName.Equals(nameVariant, StringComparison.OrdinalIgnoreCase) ||
                                         teamName.Contains(clubName, StringComparison.OrdinalIgnoreCase) ||
                                         clubName.Contains(teamName, StringComparison.OrdinalIgnoreCase))
@@ -114,18 +121,14 @@ namespace backend.api.services.helper.Club
                                 }
                             }
 
-                            // If no close match, just take the first result
-                            if (matchedTeam == null)
-                                matchedTeam = data[0];
+                            matchedTeam ??= data[0];
                         }
-                        // Fallback: if it's an array, take the first element
                         else if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
                         {
                             matchedTeam = root[0];
                         }
                         else if (root.ValueKind == JsonValueKind.Object)
                         {
-                            // Sometimes the API returns a single team object
                             matchedTeam = root;
                         }
 
@@ -146,7 +149,6 @@ namespace backend.api.services.helper.Club
                                     club.clubLogo = logoUrlProp.GetString() ?? club.clubLogo;
                             }
 
-                            // If we found a logo or an id, cache and return immediately
                             if (!string.IsNullOrEmpty(club.clubLogo) || !string.IsNullOrEmpty(club.clubID))
                             {
                                 _clubCache.TryAdd(clubName, club);
@@ -158,40 +160,33 @@ namespace backend.api.services.helper.Club
                             }
                         }
                     }
-                    catch (JsonException)
+                    catch (JsonException ex)
                     {
-                        // Try next variant on parse errors
+                        _logger.LogDebug(ex, "Failed to parse response for club variant {Variant}", nameVariant);
                         continue;
                     }
                 }
                 catch (Exception ex)
                 {
-                    // Log and continue trying other variants
-                    Console.WriteLine($"[DEBUG] FetchClubInfoFromApi failed for variant '{nameVariant}': {ex.Message}");
+                    _logger.LogDebug(ex, "FetchClubInfoFromApi failed for variant {Variant}", nameVariant);
                     continue;
                 }
             }
 
-            // If all attempts failed, return club with just the name and cache it
             ClubModel emptyClub = new ClubModel { clubName = clubName };
-            _clubCache.TryAdd(clubName, emptyClub); // Cache the empty result too to avoid repeated lookups
+            _clubCache.TryAdd(clubName, emptyClub);
             return emptyClub;
         }
 
-        /// <summary>
-        /// Returns list of name variations to try when searching for a club
-        /// </summary>
         private List<string> GetClubNameVariations(string clubName)
         {
             List<string> namesToTry = new List<string> { clubName };
 
-            // Check for youth teams and B teams early - don't fetch logos for these
             if (IsYouthOrReserveTeam(clubName))
             {
-                return new List<string>(); // Return empty list to skip API calls
+                return new List<string>();
             }
 
-            // Add common variations based on club name
             string clubNameLower = clubName.ToLower();
 
             if (clubNameLower == "inter")
@@ -267,10 +262,6 @@ namespace backend.api.services.helper.Club
             return namesToTry.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-
-
-
-        // Return the club ID (string) found by club name. Uses the Highlightly API /teams endpoint.
         public virtual async Task<string> GetClubIDByClubName(string clubName)
         {
             string sanitizedClubName = clubName?.Trim() ?? string.Empty;
@@ -292,7 +283,97 @@ namespace backend.api.services.helper.Club
             }
 
             await PersistClubAsync(clubInfo);
-            return clubInfo.clubID;
+            if (!string.IsNullOrWhiteSpace(clubInfo.clubID))
+            {
+                return clubInfo.clubID;
+            }
+
+            string fallbackId = await TryResolveClubIdFromApiAsync(sanitizedClubName);
+            if (!string.IsNullOrWhiteSpace(fallbackId))
+            {
+                return fallbackId;
+            }
+
+            return string.Empty;
+        }
+
+        private async Task<string> TryResolveClubIdFromApiAsync(string clubName)
+        {
+            string[] candidates = new[]
+            {
+                $"https://{_url}/teams/search?name={Uri.EscapeDataString(clubName)}",
+                $"https://{_url}/teams?name={Uri.EscapeDataString(clubName)}",
+                $"https://{_url}/teams/search?query={Uri.EscapeDataString(clubName)}",
+                $"https://{_url}/clubs/search?name={Uri.EscapeDataString(clubName)}",
+                $"https://{_url}/clubs?name={Uri.EscapeDataString(clubName)}"
+            };
+
+            foreach (string url in candidates)
+            {
+                try
+                {
+                    HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
+                    HttpResponseMessage response = await _httpClient.SendAsync(request);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        _logger.LogDebug("Club id search attempt {Url} returned {StatusCode}", url, response.StatusCode);
+                        continue;
+                    }
+
+                    string content = await response.Content.ReadAsStringAsync();
+
+                    try
+                    {
+                        using JsonDocument doc = JsonDocument.Parse(content);
+                        JsonElement root = doc.RootElement;
+                        JsonHelperService jsonHelper = new JsonHelperService();
+
+                        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
+                        {
+                            if (jsonHelper.TryGetIdFromElement(root[0], out string idFromArray))
+                            {
+                                return idFromArray;
+                            }
+                        }
+
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement dataProp) && dataProp.ValueKind == JsonValueKind.Array && dataProp.GetArrayLength() > 0)
+                        {
+                            if (jsonHelper.TryGetIdFromElement(dataProp[0], out string idFromData))
+                            {
+                                return idFromData;
+                            }
+                        }
+
+                        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out JsonElement responseProp) && responseProp.ValueKind == JsonValueKind.Array && responseProp.GetArrayLength() > 0)
+                        {
+                            if (jsonHelper.TryGetIdFromElement(responseProp[0], out string idFromResponse))
+                            {
+                                return idFromResponse;
+                            }
+                        }
+
+                        if (jsonHelper.TryGetIdFromElement(root, out string idFromRoot))
+                        {
+                            return idFromRoot;
+                        }
+                    }
+                    catch (JsonException ex)
+                    {
+                        _logger.LogDebug(ex, "Failed to parse club id search response from {Url}", url);
+                    }
+
+                    if (!string.IsNullOrEmpty(content) && content.IndexOf("\"id\"", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return content;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "GetClubIDByClubName attempt failed for {Url}", url);
+                }
+            }
+
+            return string.Empty;
         }
 
         private bool HasClubLogo(ClubModel club) =>
@@ -365,7 +446,6 @@ namespace backend.api.services.helper.Club
                 return localClub;
             }
 
-            // Use the teams/{id} endpoint which returns id/name/logo in many APIs
             string url = $"https://{_url}/teams/{clubId}";
 
             HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
@@ -407,36 +487,25 @@ namespace backend.api.services.helper.Club
                 await PersistClubAsync(club);
                 return club;
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
+                _logger.LogWarning(ex, "Failed to parse club info by id for {ClubId}", clubId);
                 return new ClubModel { clubID = clubId };
             }
         }
 
-
-    
-        /// <summary>
-        /// Checks if the club name represents a youth or reserve team
-        /// </summary>
         private bool IsYouthOrReserveTeam(string clubName)
         {
             string lowerName = clubName.ToLower();
-            // Check for B teams - but only if " B" appears at the end or is followed by a space
-            // to avoid false positives like "FC Barcelona"
             bool isBTeam = lowerName.EndsWith(" b") || lowerName.Contains(" b ") || lowerName.EndsWith("-b") || lowerName.Contains("-b ");
-            
-            return isBTeam || 
-                lowerName.Contains("u17") || 
-                lowerName.Contains("u19") || 
-                lowerName.Contains("u21") || 
+
+            return isBTeam ||
+                lowerName.Contains("u17") ||
+                lowerName.Contains("u19") ||
+                lowerName.Contains("u21") ||
                 lowerName.Contains("yth") ||
                 lowerName.Contains("youth") ||
                 lowerName.Contains("reserve");
         }
-
-
-
     }
-    
-    
 }
