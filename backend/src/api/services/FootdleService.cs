@@ -113,7 +113,12 @@ namespace backend.api.services
                     GuessedHeight = ParseHeight(guessedPlayer.Height)
                 }
             };
-
+            
+            /*_logger.LogInformation($"Footdle comparison result:");
+            foreach (var prop in response.Comparison.GetType().GetProperties()) {
+                _logger.LogInformation($"  {prop.Name}: {prop.GetValue(response.Comparison)}");
+            }*/
+            
             return response;
         }
 
