@@ -183,6 +183,7 @@ namespace backend.api.services
                     GuessedNation = guessedPlayer.Nationality ?? string.Empty,
                     GuessedPosition = guessedPlayer.Position ?? string.Empty,
                     GuessedClub = guessedPlayer.CurrentClub ?? string.Empty,
+                    GuessedClubLogo = guessedPlayer.Club?.clubLogo, // Nullable - may be empty/null
                     GuessedLeague = guessedPlayer.League?.leagueName ?? string.Empty,
                     GuessedLeagueLogo = guessedPlayer.League?.leagueLogo, // Nullable - may be empty/null
                     GuessedTransferPrice = guessedTransferPrice,
