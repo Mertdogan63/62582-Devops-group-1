@@ -33,6 +33,23 @@ namespace backend.api.services.helper.FootballPlayer {
         private readonly ILogger<FootballPlayerService> _logger;
         private readonly ClubService _clubService;
         private readonly LeagueService _leagueService;
+        private static readonly (string Name, int Id)[] AllowedCompetitions = new[]
+        {
+            ("Premier League", 33973),
+            ("La Liga", 119924),
+            ("Serie A", 115669),
+            ("Bundesliga", 67162),
+            ("Ligue 1", 52695),
+            ("Championship", 34824),
+
+            ("World Cup", 1635),
+            ("UEFA Champions League", 2486),
+            ("UEFA Europa League", 3337),
+            ("Euro Championship", 4188)
+        };
+
+        private static readonly HashSet<int> AllowedCompetitionIds = BuildAllowedCompetitionIds();
+        private static readonly HashSet<string> AllowedCompetitionNames = BuildAllowedCompetitionNames();
 
 
         [ActivatorUtilitiesConstructor]
@@ -126,6 +143,13 @@ namespace backend.api.services.helper.FootballPlayer {
 
                 stopwatch.Stop();
                 _playerLogger.LogPlayerSuccess(playerId, nameof(GetPlayerStatistics), stopwatch.ElapsedMilliseconds);
+                _logger.LogInformation($"Player info:");
+                _logger.LogInformation($"Name: {player.Name}");
+                _logger.LogInformation($"Position: {player.Position}");
+                _logger.LogInformation($"Nationality: {player.Nationality}");
+                _logger.LogInformation($"Age: {player.Age}");
+                _logger.LogInformation($"Club: {player.Club.clubName}");
+                _logger.LogInformation($"League: {player.League.leagueName}");
                 return player;
             } catch (Exception ex) {
                 stopwatch.Stop();
@@ -163,21 +187,23 @@ namespace backend.api.services.helper.FootballPlayer {
         /// Searches for a player by name and returns the best matching player with full stats.
         /// </summary>
         public async Task<PlayerModel> SearchPlayerByName(string playerName) {
-            List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, 5);
+            List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, 10);
+            List<PlayerSearchCandidate> filteredLocal = await FilterCandidatesByAllowedCompetitions(localCandidates, 5);
 
-            foreach (PlayerSearchCandidate candidate in localCandidates.Take(5)) {
+            foreach (PlayerSearchCandidate candidate in filteredLocal.Take(5)) {
                 try {
                     return await GetPlayerStats(candidate.Id);
                 } catch (Exception ex) {
-                    _logger.LogWarning(ex, "Failed to fetch player {PlayerId} from local candidates", candidate.Id);
+                    _logger.LogWarning(ex, "Failed to fetch player {PlayerId} from filtered local candidates", candidate.Id);
                 }
             }
 
-            List<PlayerSearchCandidate> apiCandidates = await FetchPlayerSearchCandidates(playerName, 5);
-            PlayerSearchCandidate? bestCandidate = apiCandidates.FirstOrDefault();
+            List<PlayerSearchCandidate> apiCandidates = await FetchPlayerSearchCandidates(playerName, 20);
+            List<PlayerSearchCandidate> filteredApi = await FilterCandidatesByAllowedCompetitions(apiCandidates, 5);
+            PlayerSearchCandidate? bestCandidate = filteredApi.FirstOrDefault();
 
             if (bestCandidate == null) {
-                throw new Exception($"No player found with name: {playerName}");
+                throw new Exception($"No player found with name: {playerName} in allowed leagues/tournaments");
             }
 
             return await GetPlayerStats(bestCandidate.Id);
@@ -195,8 +221,9 @@ namespace backend.api.services.helper.FootballPlayer {
                 localCandidates = await FetchPlayerSearchCandidates(playerName, sanitizedLimit);
             }
 
-            return localCandidates
-                .Take(sanitizedLimit)
+            List<PlayerSearchCandidate> filteredCandidates = await FilterCandidatesByAllowedCompetitions(localCandidates, sanitizedLimit);
+
+            return filteredCandidates
                 .Select(candidate => new PlayerSearchResultModel {
                     Id = candidate.Id,
                     Name = candidate.Name,
@@ -210,8 +237,9 @@ namespace backend.api.services.helper.FootballPlayer {
         public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersInDatabase(string playerName, int limit = 5) {
             List<PlayerSearchCandidate> candidates = await FindLocalPlayerCandidates(playerName, limit);
 
-            return candidates
-                .Take(limit)
+            List<PlayerSearchCandidate> filteredCandidates = await FilterCandidatesByAllowedCompetitions(candidates, limit);
+
+            return filteredCandidates
                 .Select(candidate => new PlayerSearchResultModel {
                     Id = candidate.Id,
                     Name = candidate.Name,
@@ -339,9 +367,10 @@ namespace backend.api.services.helper.FootballPlayer {
             try
             {
                 matches = await _dbContext.Players
+                    .AsNoTracking()
+                    .Include(p => p.League)
                     .Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.FullName, pattern))
                     .OrderBy(p => p.Id)
-                    .Take(Math.Max(limit * 4, 20))
                     .ToListAsync();
             }
             catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.OrdinalIgnoreCase))
@@ -359,11 +388,11 @@ namespace backend.api.services.helper.FootballPlayer {
                 return new List<PlayerSearchCandidate>();
             }
 
-            return matches
+            var rankedCandidates = matches
                 .Select(p => {
                     string nameLower = (p.Name ?? string.Empty).ToLowerInvariant();
                     string fullNameLower = (p.FullName ?? string.Empty).ToLowerInvariant();
-                    return new PlayerSearchCandidate {
+                    PlayerSearchCandidate candidate = new PlayerSearchCandidate {
                         Id = p.Id,
                         Name = p.Name ?? string.Empty,
                         FullName = string.IsNullOrWhiteSpace(p.FullName) ? null : p.FullName,
@@ -371,12 +400,33 @@ namespace backend.api.services.helper.FootballPlayer {
                         Score = CalculateMatchScore(nameLower, fullNameLower, searchLower),
                         TieBreaker = CalculateTieBreaker(nameLower, fullNameLower, searchLower)
                     };
+
+                    return new { Player = p, Candidate = candidate };
                 })
-                .OrderByDescending(c => c.Score)
-                .ThenByDescending(c => c.TieBreaker)
-                .ThenBy(c => c.Id)
-                .Take(limit)
+                .OrderByDescending(c => c.Candidate.Score)
+                .ThenByDescending(c => c.Candidate.TieBreaker)
+                .ThenBy(c => c.Candidate.Id)
                 .ToList();
+
+            List<PlayerSearchCandidate> filteredCandidates = new();
+
+            foreach (var entry in rankedCandidates)
+            {
+                PlayerModel player = entry.Player;
+                PlayerSearchCandidate candidate = entry.Candidate;
+
+                if (filteredCandidates.Count >= limit)
+                {
+                    break;
+                }
+
+                if (IsPlayerInAllowedCompetition(player))
+                {
+                    filteredCandidates.Add(candidate);
+                }
+            }
+
+            return filteredCandidates;
         }
 
         private async Task<PlayerModel> EnsurePlayerDataAsync(int playerId, PlayerDataRequirements requirements) {
@@ -465,10 +515,12 @@ namespace backend.api.services.helper.FootballPlayer {
 
         private static bool HasBasicProfile(PlayerModel? player) =>
             player != null &&
-            !string.IsNullOrWhiteSpace(player.Name) &&
-            !string.IsNullOrWhiteSpace(player.Position) &&
+            IsMeaningful(player.Name) &&
+            IsMeaningful(player.Position) &&
+            IsMeaningful(player.Nationality) &&
+            player.Age > 0 &&
             player.Club != null &&
-            !string.IsNullOrWhiteSpace(player.Club.clubName);
+            IsMeaningful(player.Club.clubName);
 
         private static bool HasClubLogo(PlayerModel? player) =>
             player?.Club != null &&
@@ -476,10 +528,21 @@ namespace backend.api.services.helper.FootballPlayer {
 
         private static bool HasLeagueInfo(PlayerModel? player) =>
             player?.League != null &&
-            !string.IsNullOrWhiteSpace(player.League.leagueName);
+            IsMeaningful(player.League.leagueName);
 
         private static bool HasTransferData(PlayerModel? player) =>
             player?.Transfers != null;
+
+        private static bool IsMeaningful(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return false;
+            }
+
+            string trimmed = value.Trim();
+            return !trimmed.Equals("unknown", StringComparison.OrdinalIgnoreCase);
+        }
 
         private async Task<PlayerModel> FetchPlayerProfileFromApiAsync(int playerId) {
             string url = $"https://{_url}/players/{playerId}";
@@ -582,6 +645,47 @@ namespace backend.api.services.helper.FootballPlayer {
             }
         }
 
+        private async Task<List<PlayerSearchCandidate>> FilterCandidatesByAllowedCompetitions(IEnumerable<PlayerSearchCandidate> candidates, int limit)
+        {
+            List<PlayerSearchCandidate> filtered = new();
+
+            foreach (PlayerSearchCandidate candidate in candidates)
+            {
+                if (filtered.Count >= limit)
+                {
+                    break;
+                }
+
+                try
+                {
+                    PlayerModel player = await EnsurePlayerDataAsync(
+                        candidate.Id,
+                        PlayerDataRequirements.BasicProfile |
+                        PlayerDataRequirements.LeagueInfo);
+
+                    if (IsPlayerInAllowedCompetition(player))
+                    {
+                        // Refresh candidate info with authoritative data if available
+                        filtered.Add(new PlayerSearchCandidate
+                        {
+                            Id = player.Id,
+                            Name = string.IsNullOrWhiteSpace(player.Name) ? candidate.Name : player.Name,
+                            FullName = string.IsNullOrWhiteSpace(player.FullName) ? candidate.FullName : player.FullName,
+                            LogoUrl = string.IsNullOrWhiteSpace(player.LogoUrl) ? candidate.LogoUrl : player.LogoUrl,
+                            Score = candidate.Score,
+                            TieBreaker = candidate.TieBreaker
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Failed to validate league for player {PlayerId}", candidate.Id);
+                }
+            }
+
+            return filtered;
+        }
+
         [Flags]
         private enum PlayerDataRequirements {
             None = 0,
@@ -671,6 +775,67 @@ namespace backend.api.services.helper.FootballPlayer {
             }
 
             return tieBreaker;
+        }
+
+        private static bool IsPlayerInAllowedCompetition(PlayerModel player)
+        {
+            int? leagueId = player.LeagueId ?? player.League?.leagueID;
+            if (leagueId.HasValue && leagueId.Value > 0)
+            {
+                if (AllowedCompetitionIds.Contains(leagueId.Value))
+                {
+                    return true;
+                }
+            }
+
+            return IsAllowedCompetitionName(player.League?.leagueName);
+        }
+
+        private static bool IsAllowedCompetitionName(string? competitionName)
+        {
+            string normalized = NormalizeCompetitionName(competitionName);
+            if (string.IsNullOrEmpty(normalized))
+            {
+                return false;
+            }
+
+            if (AllowedCompetitionNames.Contains(normalized))
+            {
+                return true;
+            }
+
+            return AllowedCompetitionNames.Any(allowed =>
+                normalized.Contains(allowed, StringComparison.Ordinal) ||
+                allowed.Contains(normalized, StringComparison.Ordinal));
+        }
+
+        private static string NormalizeCompetitionName(string? competitionName)
+        {
+            if (string.IsNullOrWhiteSpace(competitionName))
+            {
+                return string.Empty;
+            }
+
+            return new string(competitionName
+                .Where(char.IsLetterOrDigit)
+                .Select(char.ToLowerInvariant)
+                .ToArray());
+        }
+
+        private static HashSet<int> BuildAllowedCompetitionIds()
+        {
+            return AllowedCompetitions
+                .Select(c => c.Id)
+                .Where(id => id > 0)
+                .ToHashSet();
+        }
+
+        private static HashSet<string> BuildAllowedCompetitionNames()
+        {
+            return AllowedCompetitions
+                .Select(c => NormalizeCompetitionName(c.Name))
+                .Where(n => !string.IsNullOrEmpty(n))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
     }
 }
