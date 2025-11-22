@@ -82,7 +82,7 @@ namespace backend.api.services
                     !string.IsNullOrWhiteSpace(p.Height) &&
                     // Player must be in an allowed competition
                     (p.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions != null && p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
+                     p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
                 .CountAsync();
 
             if (totalPlayers == 0)
@@ -95,11 +95,13 @@ namespace backend.api.services
             int selectedIndex = seed % totalPlayers;
 
             // Get the player at that index
+            // Use AsSplitQuery to avoid performance issues with multiple collection includes
             PlayerModel? dailyPlayer = await _dbContext.Players
                 .Include(p => p.Club)
                 .Include(p => p.League)
                 .Include(p => p.Transfers)
                 .Include(p => p.Competitions)
+                .AsSplitQuery()
                 .Where(p =>
                     !string.IsNullOrWhiteSpace(p.Nationality) &&
                     !string.IsNullOrWhiteSpace(p.Position) &&
@@ -108,7 +110,7 @@ namespace backend.api.services
                     !string.IsNullOrWhiteSpace(p.Height) &&
                     // Player must be in an allowed competition
                     (p.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions != null && p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
+                     p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
                 .OrderBy(p => p.Id) // Consistent ordering
                 .Skip(selectedIndex)
                 .Take(1)
