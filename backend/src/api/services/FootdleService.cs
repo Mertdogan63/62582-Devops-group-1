@@ -1,3 +1,4 @@
+using backend.api.services.helper.FootballPlayer;
 using backend.db;
 using backend.db.Models.Footdle;
 using backend.db.Models.Player;
@@ -9,11 +10,16 @@ namespace backend.api.services
     {
         private readonly ApplicationDbContext _dbContext;
         private readonly ILogger<FootdleService> _logger;
+        private readonly FootballPlayerService _playerService;
 
-        public FootdleService(ApplicationDbContext dbContext, ILogger<FootdleService> logger)
+        public FootdleService(
+            ApplicationDbContext dbContext,
+            ILogger<FootdleService> logger,
+            FootballPlayerService playerService)
         {
             _dbContext = dbContext;
             _logger = logger;
+            _playerService = playerService;
         }
 
         /// <summary>
@@ -76,15 +82,19 @@ namespace backend.api.services
                 throw new InvalidOperationException("No daily player available for Footdle");
             }
 
-            PlayerModel? guessedPlayer = await _dbContext.Players
-                .Include(p => p.Club)
-                .Include(p => p.League)
-                .Include(p => p.Transfers)
-                .FirstOrDefaultAsync(p => p.Id == guessedPlayerId);
+            // Ensure correct player has complete data
+            correctPlayer = await _playerService.GetPlayerStatistics(correctPlayer.Id);
 
-            if (guessedPlayer == null)
+            // Ensure guessed player has complete data by fetching from API/cache
+            PlayerModel guessedPlayer;
+            try
             {
-                throw new ArgumentException($"Player with ID {guessedPlayerId} not found");
+                guessedPlayer = await _playerService.GetPlayerStatistics(guessedPlayerId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to fetch player data for guessed player {PlayerId}", guessedPlayerId);
+                throw new ArgumentException($"Could not load complete data for player with ID {guessedPlayerId}");
             }
 
             bool isCorrect = guessedPlayerId == correctPlayer.Id;
@@ -117,10 +127,10 @@ namespace backend.api.services
                 }
             };
             
-            /*_logger.LogInformation($"Footdle comparison result:");
+            _logger.LogInformation($"Footdle comparison result:");
             foreach (var prop in response.Comparison.GetType().GetProperties()) {
                 _logger.LogInformation($"  {prop.Name}: {prop.GetValue(response.Comparison)}");
-            }*/
+            }
             
             return response;
         }
