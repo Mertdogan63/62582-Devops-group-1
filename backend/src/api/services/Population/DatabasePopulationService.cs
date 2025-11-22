@@ -438,10 +438,19 @@ namespace backend.api.services.Population
                         }
                         else
                         {
-                            // Update using raw SQL to avoid navigation property conflicts
+                            // Update properties
                             existingPlayer.Name = name;
                             existingPlayer.FullName = fullName;
                             existingPlayer.LogoUrl = logo;
+
+                            // Clear navigation properties to avoid tracking conflicts
+                            existingPlayer.Club = null!;
+                            existingPlayer.League = null!;
+                            existingPlayer.Transfers = null!;
+                            existingPlayer.LatestTransfer = null;
+                            existingPlayer.Rumours = null!;
+                            existingPlayer.RelatedNews = null!;
+                            existingPlayer.MarketValueHistory = null!;
 
                             _dbContext.Players.Attach(existingPlayer);
                             _dbContext.Entry(existingPlayer).Property(p => p.Name).IsModified = true;
