@@ -340,6 +340,7 @@ namespace backend.api.services.helper.FootballPlayer {
             {
                 matches = await _dbContext.Players
                     .Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.FullName, pattern))
+                    .OrderBy(p => p.Id)
                     .Take(Math.Max(limit * 4, 20))
                     .ToListAsync();
             }
