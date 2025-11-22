@@ -30,6 +30,7 @@ namespace backend.db.Models.Footdle
         public string GuessedPosition { get; set; } = string.Empty;
         public string GuessedClub { get; set; } = string.Empty;
         public string GuessedLeague { get; set; } = string.Empty;
+        public string? GuessedLeagueLogo { get; set; } // URL to league logo image
         public string GuessedTransferPrice { get; set; } = string.Empty;
         public int? GuessedAge { get; set; }
         public int? GuessedHeight { get; set; }
