@@ -14,6 +14,7 @@ namespace backend.api.services
         private readonly FootballPlayerService _playerService;
         private readonly IConfiguration _configuration;
         private readonly int _resetHourUtc;
+        private readonly int _manualSeedOffset;
 
         public FootdleService(
             ApplicationDbContext dbContext,
@@ -26,6 +27,7 @@ namespace backend.api.services
             _playerService = playerService;
             _configuration = configuration;
             _resetHourUtc = _configuration.GetValue<int>("Footdle:ResetHourUtc", 0);
+            _manualSeedOffset = _configuration.GetValue<int>("Footdle:ManualSeedOffset", 0);
         }
 
         /// <summary>
@@ -47,6 +49,7 @@ namespace backend.api.services
 
         /// <summary>
         /// Gets the current period number based on reset time
+        /// Applies manual seed offset for testing (still changes at midnight)
         /// </summary>
         private int GetCurrentPeriod()
         {
@@ -59,7 +62,17 @@ namespace backend.api.services
             // Calculate how many reset periods have passed (24-hour periods starting at reset hour)
             int periodsSinceEpoch = (int)(elapsed.TotalHours / 24);
 
-            return periodsSinceEpoch;
+            // Apply manual offset for testing (e.g., offset=1 gives tomorrow's player)
+            // Still changes at midnight, just shifts which day's player you get
+            int finalPeriod = periodsSinceEpoch + _manualSeedOffset;
+
+            if (_manualSeedOffset != 0)
+            {
+                _logger.LogInformation("Manual seed offset applied: {Offset}. Period: {BasePeriod} -> {FinalPeriod}",
+                    _manualSeedOffset, periodsSinceEpoch, finalPeriod);
+            }
+
+            return finalPeriod;
         }
 
         /// <summary>
