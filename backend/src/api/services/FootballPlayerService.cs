@@ -396,25 +396,9 @@ namespace backend.api.services.helper.FootballPlayer {
                 return new List<PlayerSearchCandidate>();
             }
 
-            // Ensure competition data is populated for accurate filtering
-            foreach (PlayerModel player in matches)
-            {
-                if (player.Competitions == null || player.Competitions.Count == 0)
-                {
-                    try
-                    {
-                        await _leagueService.EnsureLeagueInfoAsync(player);
-                        if (_playerCache != null && player.Competitions != null && player.Competitions.Count > 0)
-                        {
-                            await _playerCache.UpsertPlayerAsync(player, replaceCollections: false);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogDebug(ex, "Failed to ensure competitions for player {PlayerId}", player.Id);
-                    }
-                }
-            }
+            // Note: We only use competition data that's already in the database for filtering.
+            // Fetching player statistics during search would cause rate limit issues.
+            // Players without competition data will be filtered out by IsPlayerInAllowedCompetition.
 
             var rankedCandidates = matches
                 .Select(p => {
@@ -699,14 +683,39 @@ namespace backend.api.services.helper.FootballPlayer {
 
                 try
                 {
-                    PlayerModel player = await EnsurePlayerDataAsync(
-                        candidate.Id,
-                        PlayerDataRequirements.BasicProfile |
-                        PlayerDataRequirements.LeagueInfo);
+                    // First try to get from cache
+                    PlayerModel? player = await GetCachedPlayerAsync(candidate.Id);
+
+                    // If not in cache or missing competition data, fetch it
+                    // This ensures we can properly filter, but only fetches one at a time as needed
+                    if (player == null || !HasCompetitionData(player))
+                    {
+                        try
+                        {
+                            player = await EnsurePlayerDataAsync(
+                                candidate.Id,
+                                PlayerDataRequirements.BasicProfile);
+
+                            // After getting basic profile, check if we need competition data
+                            if (!HasCompetitionData(player))
+                            {
+                                await _leagueService.EnsureLeagueInfoAsync(player);
+                                if (_playerCache != null && player.Competitions != null && player.Competitions.Count > 0)
+                                {
+                                    await _playerCache.UpsertPlayerAsync(player, replaceCollections: false);
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogDebug(ex, "Failed to fetch competition data for player {PlayerId}", candidate.Id);
+                            // If fetch fails, skip this candidate
+                            continue;
+                        }
+                    }
 
                     if (IsPlayerInAllowedCompetition(player))
                     {
-                        // Refresh candidate info with authoritative data if available
                         filtered.Add(new PlayerSearchCandidate
                         {
                             Id = player.Id,
@@ -725,6 +734,11 @@ namespace backend.api.services.helper.FootballPlayer {
             }
 
             return filtered;
+        }
+
+        private static bool HasCompetitionData(PlayerModel? player)
+        {
+            return player?.Competitions != null && player.Competitions.Count > 0;
         }
 
         [Flags]
