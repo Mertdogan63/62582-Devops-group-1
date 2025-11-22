@@ -25,7 +25,6 @@ IConfigurationRoot configuration = new ConfigurationBuilder()
 // Configure Serilog as the global logger. Reads settings from configuration if present.
 Log.Logger = new LoggerConfiguration()
     .ReadFrom.Configuration(configuration)
-    .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
     .Enrich.FromLogContext()
     .WriteTo.Console()
     .WriteTo.File("logs/app-.log", rollingInterval: RollingInterval.Day)
@@ -33,9 +32,6 @@ Log.Logger = new LoggerConfiguration()
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog();
-
-builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Debug);
-builder.Logging.AddFilter("System.Net.Http.HttpClient.*", LogLevel.Debug);
 
 // Configure PostgreSQL Database
 string? connectionString = null;
