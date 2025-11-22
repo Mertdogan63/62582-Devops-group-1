@@ -43,13 +43,13 @@ namespace backend.api.services.helper.FootballPlayer {
             ("Championship", 34824),
 
             ("World Cup", 1635),
+            ("FIFA Club World Cup", 13549),
             ("UEFA Champions League", 2486),
             ("UEFA Europa League", 3337),
             ("Euro Championship", 4188)
         };
 
         private static readonly HashSet<int> AllowedCompetitionIds = BuildAllowedCompetitionIds();
-        private static readonly HashSet<string> AllowedCompetitionNames = BuildAllowedCompetitionNames();
 
 
         [ActivatorUtilitiesConstructor]
@@ -376,6 +376,7 @@ namespace backend.api.services.helper.FootballPlayer {
                 matches = await _dbContext.Players
                     .AsNoTracking()
                     .Include(p => p.League)
+                    .Include(p => p.Competitions)
                     .Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.FullName, pattern))
                     .OrderBy(p => p.Id)
                     .ToListAsync();
@@ -395,10 +396,37 @@ namespace backend.api.services.helper.FootballPlayer {
                 return new List<PlayerSearchCandidate>();
             }
 
+            // Ensure competition data is populated for accurate filtering
+            foreach (PlayerModel player in matches)
+            {
+                if (player.Competitions == null || player.Competitions.Count == 0)
+                {
+                    try
+                    {
+                        await _leagueService.EnsureLeagueInfoAsync(player);
+                        if (_playerCache != null && player.Competitions != null && player.Competitions.Count > 0)
+                        {
+                            await _playerCache.UpsertPlayerAsync(player, replaceCollections: false);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Failed to ensure competitions for player {PlayerId}", player.Id);
+                    }
+                }
+            }
+
             var rankedCandidates = matches
                 .Select(p => {
                     string nameLower = (p.Name ?? string.Empty).ToLowerInvariant();
                     string fullNameLower = (p.FullName ?? string.Empty).ToLowerInvariant();
+                    bool containsSearch = nameLower.Contains(searchLower) || fullNameLower.Contains(searchLower);
+
+                    if (!containsSearch)
+                    {
+                        return null;
+                    }
+
                     PlayerSearchCandidate candidate = new PlayerSearchCandidate {
                         Id = p.Id,
                         Name = p.Name ?? string.Empty,
@@ -410,6 +438,8 @@ namespace backend.api.services.helper.FootballPlayer {
 
                     return new { Player = p, Candidate = candidate };
                 })
+                .Where(entry => entry != null)
+                .Select(entry => entry!)
                 .OrderByDescending(c => c.Candidate.Score)
                 .ThenByDescending(c => c.Candidate.TieBreaker)
                 .ThenBy(c => c.Candidate.Id)
@@ -790,62 +820,31 @@ namespace backend.api.services.helper.FootballPlayer {
 
         private static bool IsPlayerInAllowedCompetition(PlayerModel player)
         {
-            // Primary league ID/name
+            // Primary league by ID
             int? leagueId = player.LeagueId ?? player.League?.leagueID;
             if (leagueId.HasValue && leagueId.Value > 0 && AllowedCompetitionIds.Contains(leagueId.Value))
             {
                 return true;
             }
 
-            // Any competition participation (leagues + tournaments)
+            // Any competition participation (leagues + tournaments) by ID
             if (player.Competitions != null)
             {
                 foreach (PlayerCompetitionParticipation competition in player.Competitions)
                 {
-                    if (competition.LeagueId.HasValue && AllowedCompetitionIds.Contains(competition.LeagueId.Value))
+                    if (!IsCurrentSeason(competition.Season))
                     {
-                        return true;
+                        continue;
                     }
 
-                    if (IsAllowedCompetitionName(competition.LeagueName))
+                    if (competition.LeagueId.HasValue && AllowedCompetitionIds.Contains(competition.LeagueId.Value))
                     {
                         return true;
                     }
                 }
             }
 
-            return IsAllowedCompetitionName(player.League?.leagueName);
-        }
-
-        private static bool IsAllowedCompetitionName(string? competitionName)
-        {
-            string normalized = NormalizeCompetitionName(competitionName);
-            if (string.IsNullOrEmpty(normalized))
-            {
-                return false;
-            }
-
-            if (AllowedCompetitionNames.Contains(normalized))
-            {
-                return true;
-            }
-
-            return AllowedCompetitionNames.Any(allowed =>
-                normalized.Contains(allowed, StringComparison.Ordinal) ||
-                allowed.Contains(normalized, StringComparison.Ordinal));
-        }
-
-        private static string NormalizeCompetitionName(string? competitionName)
-        {
-            if (string.IsNullOrWhiteSpace(competitionName))
-            {
-                return string.Empty;
-            }
-
-            return new string(competitionName
-                .Where(char.IsLetterOrDigit)
-                .Select(char.ToLowerInvariant)
-                .ToArray());
+            return false;
         }
 
         private static HashSet<int> BuildAllowedCompetitionIds()
@@ -856,12 +855,60 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ToHashSet();
         }
 
-        private static HashSet<string> BuildAllowedCompetitionNames()
+        private static bool IsCurrentSeason(string? season)
         {
-            return AllowedCompetitions
-                .Select(c => NormalizeCompetitionName(c.Name))
-                .Where(n => !string.IsNullOrEmpty(n))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            int seasonYear = ParseSeasonYear(season);
+            if (seasonYear == 0)
+            {
+                return false;
+            }
+
+            int currentYear = DateTime.UtcNow.Year;
+            // Accept current calendar year or the immediately previous one to handle split seasons (e.g., 2024/2025)
+            return seasonYear == currentYear || seasonYear == currentYear - 1;
+        }
+
+        private static int ParseSeasonYear(string? season)
+        {
+            if (string.IsNullOrWhiteSpace(season))
+            {
+                return 0;
+            }
+
+            string sanitized = season.Trim();
+
+            if (int.TryParse(sanitized, out int year))
+            {
+                return NormalizeSeasonYear(year);
+            }
+
+            int slashIndex = sanitized.IndexOf('/');
+            if (slashIndex > 0 && int.TryParse(sanitized[..slashIndex], out int firstPart))
+            {
+                return NormalizeSeasonYear(firstPart);
+            }
+
+            if (sanitized.Length >= 4 && int.TryParse(sanitized[^4..], out int trailingYear))
+            {
+                return trailingYear;
+            }
+
+            return 0;
+        }
+
+        private static int NormalizeSeasonYear(int year)
+        {
+            if (year >= 1900)
+            {
+                return year;
+            }
+
+            if (year >= 70)
+            {
+                return 1900 + year;
+            }
+
+            return 2000 + year;
         }
     }
 }

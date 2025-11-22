@@ -187,17 +187,20 @@ namespace backend.api.services.helper.League
         }
     }
 
-    public async Task EnsureLeagueInfoAsync(PlayerModel player)
-    {
-        if (player == null)
+        public async Task EnsureLeagueInfoAsync(PlayerModel player)
         {
-            throw new ArgumentNullException(nameof(player));
-        }
+            if (player == null)
+            {
+                throw new ArgumentNullException(nameof(player));
+            }
 
-        if (player.League != null && !string.IsNullOrWhiteSpace(player.League.leagueName))
-        {
-            return;
-        }
+            bool hasLeague = player.League != null && !string.IsNullOrWhiteSpace(player.League.leagueName);
+            bool hasCompetitions = player.Competitions != null && player.Competitions.Count > 0;
+
+            if (hasLeague && hasCompetitions)
+            {
+                return;
+            }
 
         string url = $"https://{_url}/players/{player.Id}/statistics";
         HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
