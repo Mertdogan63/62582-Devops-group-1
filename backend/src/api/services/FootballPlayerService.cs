@@ -511,12 +511,26 @@ namespace backend.api.services.helper.FootballPlayer {
                 Transfers = new List<TransferWithClubLogosModel>()
             };
 
+            // Batch fetch all unique clubs needed for transfers
+            HashSet<string> uniqueClubNames = new HashSet<string>();
             foreach (TransferModel transfer in validTransfers) {
-                TransferWithClubLogosModel enrichedTransfer = await EnrichTransferWithClubLogos(transfer);
+                uniqueClubNames.Add(transfer.From);
+                uniqueClubNames.Add(transfer.To);
+            }
+
+            Dictionary<string, ClubModel> clubCache = await BatchFetchClubs(uniqueClubNames);
+
+            // Now enrich transfers using the cached club data
+            foreach (TransferModel transfer in validTransfers) {
+                TransferWithClubLogosModel enrichedTransfer = EnrichTransferWithClubLogos(transfer, clubCache);
                 transferHistory.Transfers.Add(enrichedTransfer);
             }
 
             return transferHistory;
+        }
+
+        private async Task<Dictionary<string, ClubModel>> BatchFetchClubs(IEnumerable<string> clubNames) {
+            return await _clubService.BatchGetClubsByNames(clubNames);
         }
 
         private List<TransferModel> FilterValidTransfers(IEnumerable<TransferModel> transfers) {
@@ -527,7 +541,7 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ToList();
         }
 
-        private async Task<TransferWithClubLogosModel> EnrichTransferWithClubLogos(TransferModel transfer) {
+        private TransferWithClubLogosModel EnrichTransferWithClubLogos(TransferModel transfer, Dictionary<string, ClubModel> clubCache) {
             TransferWithClubLogosModel enrichedTransfer = new TransferWithClubLogosModel {
                 Season = transfer.Season,
                 TransferDate = transfer.TransferDate,
@@ -538,20 +552,14 @@ namespace backend.api.services.helper.FootballPlayer {
                 ToClub = new ClubDetailsModel { Name = transfer.To }
             };
 
-            try {
-                ClubModel fromClubInfo = await _clubService.GetClubInfo(transfer.From);
+            if (clubCache.TryGetValue(transfer.From, out ClubModel? fromClubInfo)) {
                 enrichedTransfer.FromClub.Logo = fromClubInfo.clubLogo;
                 enrichedTransfer.FromClub.Id = fromClubInfo.clubID;
-            } catch (Exception ex) {
-                _logger.LogWarning(ex, "Could not fetch club logo for {ClubName}", transfer.From);
             }
 
-            try {
-                ClubModel toClubInfo = await _clubService.GetClubInfo(transfer.To);
+            if (clubCache.TryGetValue(transfer.To, out ClubModel? toClubInfo)) {
                 enrichedTransfer.ToClub.Logo = toClubInfo.clubLogo;
                 enrichedTransfer.ToClub.Id = toClubInfo.clubID;
-            } catch (Exception ex) {
-                _logger.LogWarning(ex, "Could not fetch club logo for {ClubName}", transfer.To);
             }
 
             return enrichedTransfer;

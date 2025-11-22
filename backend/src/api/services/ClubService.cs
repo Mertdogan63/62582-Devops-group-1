@@ -68,6 +68,83 @@ namespace backend.api.services.helper.Club
         }
 
         /// <summary>
+        /// Batch fetches multiple clubs by name, using database cache first, then API for missing clubs
+        /// </summary>
+        public async Task<Dictionary<string, ClubModel>> BatchGetClubsByNames(IEnumerable<string> clubNames)
+        {
+            Dictionary<string, ClubModel> result = new Dictionary<string, ClubModel>(StringComparer.OrdinalIgnoreCase);
+            List<string> clubNameList = clubNames.ToList();
+
+            if (clubNameList.Count == 0)
+            {
+                return result;
+            }
+
+            // Check in-memory cache first
+            List<string> uncachedClubs = new List<string>();
+            foreach (string clubName in clubNameList)
+            {
+                if (_clubCache.TryGetValue(clubName, out ClubModel? cachedClub) && HasClubLogo(cachedClub))
+                {
+                    result[clubName] = cachedClub;
+                }
+                else
+                {
+                    uncachedClubs.Add(clubName);
+                }
+            }
+
+            if (uncachedClubs.Count == 0)
+            {
+                return result;
+            }
+
+            // Batch fetch from database
+            if (_dbContext != null)
+            {
+                try
+                {
+                    List<ClubModel> dbClubs = await _dbContext.Clubs
+                        .AsNoTracking()
+                        .Where(c => uncachedClubs.Contains(c.clubName))
+                        .ToListAsync();
+
+                    foreach (ClubModel club in dbClubs)
+                    {
+                        if (!string.IsNullOrWhiteSpace(club.clubLogo))
+                        {
+                            result[club.clubName] = club;
+                            _clubCache[club.clubName] = club;
+                            uncachedClubs.Remove(club.clubName);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Error batch fetching clubs from database");
+                }
+            }
+
+            // Fetch any remaining clubs from API
+            foreach (string clubName in uncachedClubs)
+            {
+                try
+                {
+                    ClubModel clubInfo = await FetchClubInfoFromApi(clubName);
+                    await PersistClubAsync(clubInfo);
+                    result[clubName] = clubInfo;
+                    _clubCache[clubName] = clubInfo;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not fetch club info for {ClubName}", clubName);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
         /// Internal method to fetch club info from API with name variations
         /// </summary>
         private async Task<ClubModel> FetchClubInfoFromApi(string clubName)
