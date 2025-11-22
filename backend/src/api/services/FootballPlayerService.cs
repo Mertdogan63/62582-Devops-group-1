@@ -188,13 +188,8 @@ namespace backend.api.services.helper.FootballPlayer {
         /// </summary>
         public async Task<PlayerModel> SearchPlayerByName(string playerName) {
             List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, int.MaxValue);
-            _logger.LogInformation("SearchPlayerByName '{PlayerName}': found {Count} local matches", playerName, localCandidates.Count);
-            foreach (PlayerSearchCandidate candidate in localCandidates) {
-                _logger.LogInformation($"Found candidate {candidate.Id}: {candidate.Name}");
-            }
-
             List<PlayerSearchCandidate> filteredLocal = await FilterCandidatesByAllowedCompetitions(localCandidates, 5);
-
+            
             foreach (PlayerSearchCandidate candidate in filteredLocal.Take(5)) {
                 try {
                     return await GetPlayerStats(candidate.Id);
@@ -220,13 +215,20 @@ namespace backend.api.services.helper.FootballPlayer {
         public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersByName(string playerName, int limit = 5) {
             int sanitizedLimit = Math.Clamp(limit, 1, 20);
             List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, Math.Max(sanitizedLimit, 5));
+            
+            _logger.LogInformation($"SearchPlayersByName '{playerName}': found {localCandidates.Count} local matches");
+            foreach (PlayerSearchCandidate candidate in localCandidates) {
+                _logger.LogInformation($"Found candidate {candidate.Id}: {candidate.Name}");
+            }
 
             if (localCandidates.Count == 0)
             {
                 localCandidates = await FetchPlayerSearchCandidates(playerName, sanitizedLimit);
+                _logger.LogInformation("SearchPlayersByName '{0}': fetched {1} API candidates (no local matches)", playerName, localCandidates.Count);
             }
 
             List<PlayerSearchCandidate> filteredCandidates = await FilterCandidatesByAllowedCompetitions(localCandidates, sanitizedLimit);
+            _logger.LogInformation("SearchPlayersByName '{0}': {1} candidates after allowed competition filter (returning up to {2})", playerName, filteredCandidates.Count, sanitizedLimit);
 
             return filteredCandidates
                 .Select(candidate => new PlayerSearchResultModel {
