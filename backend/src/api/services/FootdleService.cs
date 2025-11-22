@@ -3,6 +3,7 @@ using backend.db;
 using backend.db.Models.Footdle;
 using backend.db.Models.Player;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace backend.api.services
 {
@@ -11,27 +12,63 @@ namespace backend.api.services
         private readonly ApplicationDbContext _dbContext;
         private readonly ILogger<FootdleService> _logger;
         private readonly FootballPlayerService _playerService;
+        private readonly IConfiguration _configuration;
+        private readonly int _resetHourUtc;
 
         public FootdleService(
             ApplicationDbContext dbContext,
             ILogger<FootdleService> logger,
-            FootballPlayerService playerService)
+            FootballPlayerService playerService,
+            IConfiguration configuration)
         {
             _dbContext = dbContext;
             _logger = logger;
             _playerService = playerService;
+            _configuration = configuration;
+            _resetHourUtc = _configuration.GetValue<int>("Footdle:ResetHourUtc", 0);
         }
 
         /// <summary>
-        /// Gets the daily player deterministically based on today's date
+        /// Gets the next reset time for the daily player
+        /// </summary>
+        public DateTime GetNextResetTime()
+        {
+            DateTime now = DateTime.UtcNow;
+            DateTime nextReset = new DateTime(now.Year, now.Month, now.Day, _resetHourUtc, 0, 0, DateTimeKind.Utc);
+
+            // If we've passed today's reset time, move to tomorrow
+            if (now >= nextReset)
+            {
+                nextReset = nextReset.AddDays(1);
+            }
+
+            return nextReset;
+        }
+
+        /// <summary>
+        /// Gets the current period number based on reset time
+        /// </summary>
+        private int GetCurrentPeriod()
+        {
+            DateTime now = DateTime.UtcNow;
+            DateTime epoch = new DateTime(2025, 1, 1, _resetHourUtc, 0, 0, DateTimeKind.Utc);
+
+            // Calculate hours since epoch
+            TimeSpan elapsed = now - epoch;
+
+            // Calculate how many reset periods have passed (24-hour periods starting at reset hour)
+            int periodsSinceEpoch = (int)(elapsed.TotalHours / 24);
+
+            return periodsSinceEpoch;
+        }
+
+        /// <summary>
+        /// Gets the daily player deterministically based on the current reset period
         /// </summary>
         public async Task<PlayerModel?> GetDailyPlayerAsync()
         {
-            DateTime today = DateTime.UtcNow.Date;
-
-            // Use date as seed for deterministic "random" selection
-            int daysSinceEpoch = (today - new DateTime(2025, 1, 1)).Days;
-            int seed = daysSinceEpoch;
+            // Use current period as seed for deterministic "random" selection
+            int seed = GetCurrentPeriod();
 
             // Get total count of eligible players (with all required data)
             int totalPlayers = await _dbContext.Players
@@ -84,6 +121,8 @@ namespace backend.api.services
 
             // Ensure correct player has complete data
             correctPlayer = await _playerService.GetPlayerStatistics(correctPlayer.Id);
+            
+            _logger.LogInformation($"Correct placer is: {correctPlayer.Name} ({correctPlayer.Id})");
 
             // Ensure guessed player has complete data by fetching from API/cache
             PlayerModel guessedPlayer;
@@ -127,10 +166,10 @@ namespace backend.api.services
                 }
             };
             
-            _logger.LogInformation($"Footdle comparison result:");
+            /*_logger.LogInformation($"Footdle comparison result:");
             foreach (var prop in response.Comparison.GetType().GetProperties()) {
                 _logger.LogInformation($"  {prop.Name}: {prop.GetValue(response.Comparison)}");
-            }
+            }*/
             
             return response;
         }
@@ -151,6 +190,22 @@ namespace backend.api.services
                 PlayerId = dailyPlayer.Id,
                 PlayerName = dailyPlayer.Name,
                 Date = DateTime.UtcNow.Date
+            };
+        }
+
+        /// <summary>
+        /// Gets information about the next reset time
+        /// </summary>
+        public FootdleResetTimeInfo GetResetTimeInfo()
+        {
+            DateTime nextReset = GetNextResetTime();
+            TimeSpan timeUntilReset = nextReset - DateTime.UtcNow;
+
+            return new FootdleResetTimeInfo
+            {
+                NextResetTime = nextReset,
+                MillisecondsUntilReset = (long)timeUntilReset.TotalMilliseconds,
+                ResetHourUtc = _resetHourUtc
             };
         }
 

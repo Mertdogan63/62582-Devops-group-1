@@ -72,6 +72,24 @@ namespace backend.api.controllers
                 return StatusCode(500, "An error occurred retrieving the daily player");
             }
         }
+
+        /// <summary>
+        /// Get information about when the daily player will reset
+        /// </summary>
+        [HttpGet("reset-time")]
+        public IActionResult GetResetTime()
+        {
+            try
+            {
+                FootdleResetTimeInfo info = _footdleService.GetResetTimeInfo();
+                return Ok(info);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error retrieving Footdle reset time");
+                return StatusCode(500, "An error occurred retrieving the reset time");
+            }
+        }
     }
 
     public class FootdleGuessRequest

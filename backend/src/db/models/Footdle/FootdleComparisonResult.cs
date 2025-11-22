@@ -41,4 +41,11 @@ namespace backend.db.Models.Footdle
         public string PlayerName { get; set; } = string.Empty;
         public DateTime Date { get; set; }
     }
+
+    public class FootdleResetTimeInfo
+    {
+        public DateTime NextResetTime { get; set; }
+        public long MillisecondsUntilReset { get; set; }
+        public int ResetHourUtc { get; set; }
+    }
 }
