@@ -30,7 +30,7 @@ namespace backend.db.Models.Footdle
         public string GuessedPosition { get; set; } = string.Empty;
         public string GuessedClub { get; set; } = string.Empty;
         public string GuessedLeague { get; set; } = string.Empty;
-        public int? GuessedTransferCount { get; set; }
+        public string GuessedTransferPrice { get; set; } = string.Empty;
         public int? GuessedAge { get; set; }
         public int? GuessedHeight { get; set; }
     }

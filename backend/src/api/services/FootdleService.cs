@@ -89,6 +89,9 @@ namespace backend.api.services
 
             bool isCorrect = guessedPlayerId == correctPlayer.Id;
 
+            string guessedTransferPrice = GetLatestTransferPrice(guessedPlayer);
+            string correctTransferPrice = GetLatestTransferPrice(correctPlayer);
+
             FootdleComparisonResponse response = new FootdleComparisonResponse
             {
                 IsCorrect = isCorrect,
@@ -99,7 +102,7 @@ namespace backend.api.services
                     Position = ComparePositions(guessedPlayer.Position, correctPlayer.Position),
                     Club = CompareStrings(guessedPlayer.CurrentClub, correctPlayer.CurrentClub),
                     League = CompareStrings(guessedPlayer.League?.leagueName, correctPlayer.League?.leagueName),
-                    Transfer = CompareNumbers(guessedPlayer.Transfers?.Count ?? 0, correctPlayer.Transfers?.Count ?? 0),
+                    Transfer = CompareTransferPrices(guessedTransferPrice, correctTransferPrice),
                     Age = CompareNumbers(guessedPlayer.Age, correctPlayer.Age),
                     Height = CompareHeights(guessedPlayer.Height, correctPlayer.Height),
 
@@ -108,7 +111,7 @@ namespace backend.api.services
                     GuessedPosition = guessedPlayer.Position ?? string.Empty,
                     GuessedClub = guessedPlayer.CurrentClub ?? string.Empty,
                     GuessedLeague = guessedPlayer.League?.leagueName ?? string.Empty,
-                    GuessedTransferCount = guessedPlayer.Transfers?.Count,
+                    GuessedTransferPrice = guessedTransferPrice,
                     GuessedAge = guessedPlayer.Age,
                     GuessedHeight = ParseHeight(guessedPlayer.Height)
                 }
@@ -240,6 +243,119 @@ namespace backend.api.services
                     return cm * 100;
                 }
                 return cm;
+            }
+
+            return null;
+        }
+
+        private string GetLatestTransferPrice(PlayerModel player)
+        {
+            if (player.Transfers == null || player.Transfers.Count == 0)
+            {
+                return "Free";
+            }
+
+            // Get the most recent transfer (assuming they're ordered by date)
+            var latestTransfer = player.Transfers
+                .OrderByDescending(t => t.Season)
+                .ThenByDescending(t => t.TransferDate)
+                .FirstOrDefault();
+
+            if (latestTransfer == null || string.IsNullOrWhiteSpace(latestTransfer.Fee))
+            {
+                return "Free";
+            }
+
+            return latestTransfer.Fee;
+        }
+
+        private ComparisonResult CompareTransferPrices(string guessedPrice, string correctPrice)
+        {
+            // Normalize "Free" transfers
+            if (string.IsNullOrWhiteSpace(guessedPrice) || guessedPrice.Equals("Free", StringComparison.OrdinalIgnoreCase))
+            {
+                guessedPrice = "Free";
+            }
+            if (string.IsNullOrWhiteSpace(correctPrice) || correctPrice.Equals("Free", StringComparison.OrdinalIgnoreCase))
+            {
+                correctPrice = "Free";
+            }
+
+            // If both are free, it's a match
+            if (guessedPrice == "Free" && correctPrice == "Free")
+            {
+                return ComparisonResult.Match;
+            }
+
+            // If one is free and the other isn't, we can determine higher/lower
+            if (guessedPrice == "Free")
+            {
+                return ComparisonResult.Higher; // Correct price is higher (not free)
+            }
+            if (correctPrice == "Free")
+            {
+                return ComparisonResult.Lower; // Correct price is lower (free)
+            }
+
+            // Try to parse numeric values from transfer prices (e.g., "€50m" -> 50)
+            decimal? guessedValue = ParseTransferPrice(guessedPrice);
+            decimal? correctValue = ParseTransferPrice(correctPrice);
+
+            if (guessedValue.HasValue && correctValue.HasValue)
+            {
+                if (guessedValue == correctValue)
+                {
+                    return ComparisonResult.Match;
+                }
+                else if (correctValue > guessedValue)
+                {
+                    return ComparisonResult.Higher;
+                }
+                else
+                {
+                    return ComparisonResult.Lower;
+                }
+            }
+
+            // If we can't parse, just do string comparison
+            return guessedPrice.Equals(correctPrice, StringComparison.OrdinalIgnoreCase)
+                ? ComparisonResult.Match
+                : ComparisonResult.NoMatch;
+        }
+
+        private decimal? ParseTransferPrice(string price)
+        {
+            if (string.IsNullOrWhiteSpace(price))
+            {
+                return null;
+            }
+
+            // Remove currency symbols and common formatting
+            string cleaned = price
+                .Replace("€", "")
+                .Replace("$", "")
+                .Replace("£", "")
+                .Replace(",", "")
+                .Replace(" ", "")
+                .ToLower()
+                .Trim();
+
+            // Handle millions (m) and thousands (k)
+            decimal multiplier = 1;
+            if (cleaned.EndsWith("m"))
+            {
+                multiplier = 1000000;
+                cleaned = cleaned.Replace("m", "");
+            }
+            else if (cleaned.EndsWith("k"))
+            {
+                multiplier = 1000;
+                cleaned = cleaned.Replace("k", "");
+            }
+
+            if (decimal.TryParse(cleaned, out decimal value))
+            {
+                return value * multiplier;
             }
 
             return null;
