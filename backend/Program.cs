@@ -89,10 +89,24 @@ builder.Services.AddCors(options =>
         });
 });
 
-// Add HttpClient to dependency injection
+// Add HttpClient to dependency injection with Scoped lifetime
 builder.Services.AddHttpClient<ClubService>().ConfigureQuietHttpClient();
 builder.Services.AddHttpClient<FootballPlayerService>().ConfigureQuietHttpClient();
 builder.Services.AddHttpClient<LeagueService>().ConfigureQuietHttpClient();
+
+// Override the transient registration from AddHttpClient with Scoped
+// This ensures DbContext is properly injected
+var clubDescriptor = builder.Services.FirstOrDefault(d => d.ServiceType == typeof(ClubService));
+if (clubDescriptor != null) builder.Services.Remove(clubDescriptor);
+builder.Services.AddScoped<ClubService>();
+
+var playerDescriptor = builder.Services.FirstOrDefault(d => d.ServiceType == typeof(FootballPlayerService));
+if (playerDescriptor != null) builder.Services.Remove(playerDescriptor);
+builder.Services.AddScoped<FootballPlayerService>();
+
+var leagueDescriptor = builder.Services.FirstOrDefault(d => d.ServiceType == typeof(LeagueService));
+if (leagueDescriptor != null) builder.Services.Remove(leagueDescriptor);
+builder.Services.AddScoped<LeagueService>();
 builder.Services.AddScoped<DatabasePopulationService>();
 builder.Services.AddScoped<backend.api.services.FootdleService>();
 

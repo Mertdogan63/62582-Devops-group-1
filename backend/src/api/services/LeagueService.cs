@@ -37,7 +37,7 @@ namespace backend.api.services.helper.League
             _helper = new JsonHelperService();
             _logger = logger ?? NullLogger<LeagueService>.Instance;
             _leagueMapper = new leaugeDTO();
-            
+
             // Initialize _url from configuration
             _url = config["API_URL"] ?? config["hightlyFootballURL"]
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
@@ -49,13 +49,13 @@ namespace backend.api.services.helper.League
         }
 
         
-    public async Task<LeagueAPIModel> GetLeagueInfo(string leagueName)
-    {
-        _logger.LogInformation("GetLeagueInfo called for {LeagueName}", leagueName);
-
-        LeagueModel? localLeague = await TryGetLeagueAsync(leagueName);
-        if (localLeague != null && HasLeagueLogo(localLeague))
+        public async Task<LeagueAPIModel> GetLeagueInfo(string leagueName)
         {
+        // First check by name
+        LeagueModel? localLeague = await TryGetLeagueAsync(leagueName);
+        if (localLeague != null)
+        {
+            _logger.LogDebug("Found league in database by name: {LeagueName} (ID: {LeagueId})", localLeague.leagueName, localLeague.leagueID);
             return new LeagueAPIModel
             {
                 id = localLeague.leagueID,
@@ -63,6 +63,26 @@ namespace backend.api.services.helper.League
                 logo = localLeague.leagueLogo
             };
         }
+
+        // Generate ID and check by ID
+        int generatedId = PlayerDataCache.GenerateLeagueIdFromName(leagueName.Trim());
+
+        if (_dbContext != null)
+        {
+            LeagueModel? byGeneratedId = await _dbContext.Leagues.AsNoTracking().FirstOrDefaultAsync(l => l.leagueID == generatedId);
+            if (byGeneratedId != null)
+            {
+                _logger.LogDebug("Found league in database by generated ID: {LeagueName} (ID: {LeagueId})", byGeneratedId.leagueName, byGeneratedId.leagueID);
+                return new LeagueAPIModel
+                {
+                    id = byGeneratedId.leagueID,
+                    name = byGeneratedId.leagueName,
+                    logo = byGeneratedId.leagueLogo
+                };
+            }
+        }
+
+        _logger.LogInformation("Fetching league info from API for {LeagueName}", leagueName);
 
         string url = $"https://{_url}/leagues?leagueName={leagueName}&limit=1";
 
@@ -110,8 +130,8 @@ namespace backend.api.services.helper.League
 
         _logger.LogInformation("Successfully retrieved league info for {LeagueName} (id={LeagueId})", leagueName, apiResponse.id);
 
-        await PersistLeagueAsync(apiResponse);
-        return apiResponse;
+        LeagueAPIModel persisted = await PersistLeagueAsync(apiResponse);
+        return persisted;
     }
 
     private bool HasLeagueLogo(LeagueModel league) =>
@@ -125,8 +145,10 @@ namespace backend.api.services.helper.League
         }
 
         string trimmed = identifier.Trim();
+        string normalized = trimmed.Replace("'", "'"); // handle minor apostrophe differences
         IQueryable<LeagueModel> query = _dbContext.Leagues.AsNoTracking();
 
+        // Try parsing as ID
         if (int.TryParse(trimmed, out int leagueId))
         {
             LeagueModel? byId = await query.FirstOrDefaultAsync(l => l.leagueID == leagueId);
@@ -136,14 +158,24 @@ namespace backend.api.services.helper.League
             }
         }
 
-        return await query.FirstOrDefaultAsync(l => EF.Functions.ILike(l.leagueName, trimmed));
+        // Try exact match
+        LeagueModel? exact = await query.FirstOrDefaultAsync(l => EF.Functions.ILike(l.leagueName, normalized));
+        if (exact != null)
+        {
+            return exact;
+        }
+
+        // Try pattern match
+        string pattern = $"%{normalized}%";
+        return await query.FirstOrDefaultAsync(l => EF.Functions.ILike(l.leagueName, pattern));
     }
 
-    private async Task PersistLeagueAsync(LeagueAPIModel apiResponse)
+    private async Task<LeagueAPIModel> PersistLeagueAsync(LeagueAPIModel apiResponse)
     {
         if (_dbContext == null || string.IsNullOrWhiteSpace(apiResponse.name))
         {
-            return;
+            _logger.LogWarning("Cannot persist league: DbContext is null or league name is empty");
+            return apiResponse;
         }
 
         int leagueId = apiResponse.id != 0
@@ -151,20 +183,35 @@ namespace backend.api.services.helper.League
             : PlayerDataCache.GenerateLeagueIdFromName(apiResponse.name);
 
         LeagueModel? existing = await _dbContext.Leagues.FindAsync(leagueId);
+
         if (existing == null)
         {
             existing = new LeagueModel { leagueID = leagueId };
             _dbContext.Leagues.Add(existing);
+            _logger.LogDebug("Creating new league entry for {LeagueName} with ID {LeagueId}", apiResponse.name, leagueId);
+        }
+        else
+        {
+            _logger.LogDebug("Updating existing league entry for {LeagueName} with ID {LeagueId}", existing.leagueName, leagueId);
         }
 
-        existing.leagueName = apiResponse.name;
+        existing.leagueName = apiResponse.name.Trim();
         if (!string.IsNullOrWhiteSpace(apiResponse.logo))
         {
             existing.leagueLogo = apiResponse.logo;
         }
 
         await _dbContext.SaveChangesAsync();
+        _logger.LogDebug("Saved league {LeagueName} to database with ID {LeagueId}", existing.leagueName, leagueId);
+
+        return new LeagueAPIModel
+        {
+            id = leagueId,
+            name = existing.leagueName,
+            logo = existing.leagueLogo
+        };
     }
+
 
   // Get league ID by league name
     public async Task<string> GetLeagueIDByLeagueName(string leagueName)
@@ -244,31 +291,13 @@ namespace backend.api.services.helper.League
                     })
                     .ToList();
 
-                string? fallbackLeagueName = null;
-
-                foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions)
+                // Set primary league ID from the first valid competition
+                // No need to fetch full league details here - they can be lazy-loaded when needed for display
+                PlayerCompetitionParticipation? primaryCompetition = player.Competitions.FirstOrDefault();
+                if (primaryCompetition != null && primaryCompetition.LeagueId.HasValue)
                 {
-                    string leagueName = competition.League.Trim();
-                fallbackLeagueName ??= leagueName;
-
-                try
-                {
-                    LeagueAPIModel leagueInfo = await GetLeagueInfo(leagueName);
-                    player.League = await _leagueMapper.MapToLeagueModle(leagueInfo);
-                    fallbackLeagueName = null;
-                    break;
+                    player.LeagueId = primaryCompetition.LeagueId.Value;
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Could not fetch league info for {LeagueName}", leagueName);
-                }
-            }
-
-            if (!string.IsNullOrEmpty(fallbackLeagueName))
-            {
-                player.League ??= new LeagueModel();
-                player.League.leagueName = fallbackLeagueName;
-            }
         }
         catch (Exception ex)
         {
