@@ -1,9 +1,7 @@
-using Backend.Api.Logging;
 using Backend.Services.Interfaces;
 using backend.db.Models.Player;
 using backend.db.Models.TransferHistoryResponse;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace backend.api.controllers.playerStats
@@ -13,19 +11,10 @@ namespace backend.api.controllers.playerStats
     public class PlayerStatsController : ControllerBase
     {
         private readonly IHightlyFootballService _footballService;
-        private readonly FootballPlayerLogger _playerLogger;
 
-        [ActivatorUtilitiesConstructor]
-        public PlayerStatsController(IHightlyFootballService footballService, FootballPlayerLogger playerLogger)
+        public PlayerStatsController(IHightlyFootballService footballService)
         {
             _footballService = footballService;
-            _playerLogger = playerLogger;
-        }
-
-        // Convenience overload for tests / manual construction
-        public PlayerStatsController(IHightlyFootballService footballService)
-            : this(footballService, new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance))
-        {
         }
 
         [HttpGet("{id}")]
@@ -34,12 +23,10 @@ namespace backend.api.controllers.playerStats
             try
             {
                 PlayerModel player = await _footballService.GetPlayerStats(id);
-                _playerLogger?.LogPlayerSuccess(id, nameof(GetPlayerStats), 0L);
                 return Ok(player);
             }
             catch (Exception ex)
             {
-                _playerLogger?.LogPlayerError(id, nameof(GetPlayerStats), ex);
                 return BadRequest($"Error fetching player: {ex.Message}");
             }
         }
@@ -50,12 +37,10 @@ namespace backend.api.controllers.playerStats
             try
             {
                 PlayerModel player = await _footballService.GetPlayerWithClubLogo(id);
-                _playerLogger?.LogPlayerSuccess(id, nameof(GetPlayerWithClubLogo), 0L);
                 return Ok(player);
             }
             catch (Exception ex)
             {
-                _playerLogger?.LogPlayerError(id, nameof(GetPlayerWithClubLogo), ex);
                 return BadRequest($"Error fetching player with club logo: {ex.Message}");
             }
         }
@@ -66,12 +51,10 @@ namespace backend.api.controllers.playerStats
             try
             {
                 PlayerModel player = await _footballService.GetPlayerStatistics(id);
-                _playerLogger?.LogPlayerSuccess(id, nameof(GetPlayerStatistics), 0L);
                 return Ok(player);
             }
             catch (Exception ex)
             {
-                _playerLogger?.LogPlayerError(id, nameof(GetPlayerStatistics), ex);
                 return BadRequest($"Error fetching player statistics: {ex.Message}");
             }
         }
@@ -82,12 +65,10 @@ namespace backend.api.controllers.playerStats
             try
             {
                 TransferHistoryResponseModel transferHistory = await _footballService.GetPlayerTransferHistory(id);
-                _playerLogger?.LogPlayerSuccess(id, nameof(GetPlayerTransferHistory), 0L);
                 return Ok(transferHistory);
             }
             catch (Exception ex)
             {
-                _playerLogger?.LogPlayerError(id, nameof(GetPlayerTransferHistory), ex);
                 return BadRequest($"Error fetching player transfer history: {ex.Message}");
             }
         }
