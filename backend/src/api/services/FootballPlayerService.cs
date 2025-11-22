@@ -49,7 +49,7 @@ namespace backend.api.services.helper.FootballPlayer {
             ("Euro Championship", 4188)
         };
 
-        private static readonly HashSet<int> AllowedCompetitionIds = BuildAllowedCompetitionIds();
+        public static readonly HashSet<int> AllowedCompetitionIds = BuildAllowedCompetitionIds();
 
 
         [ActivatorUtilitiesConstructor]
@@ -832,7 +832,7 @@ namespace backend.api.services.helper.FootballPlayer {
             return tieBreaker;
         }
 
-        private static bool IsPlayerInAllowedCompetition(PlayerModel player)
+        public static bool IsPlayerInAllowedCompetition(PlayerModel player)
         {
             // Primary league by ID
             int? leagueId = player.LeagueId ?? player.League?.leagueID;

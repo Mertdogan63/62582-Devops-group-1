@@ -64,25 +64,30 @@ namespace backend.api.services
 
         /// <summary>
         /// Gets the daily player deterministically based on the current reset period
+        /// Only selects from players in allowed competitions
         /// </summary>
         public async Task<PlayerModel?> GetDailyPlayerAsync()
         {
             // Use current period as seed for deterministic "random" selection
             int seed = GetCurrentPeriod();
 
-            // Get total count of eligible players (with all required data)
+            // Get total count of eligible players (with all required data and in allowed competitions)
             int totalPlayers = await _dbContext.Players
+                .Include(p => p.Competitions)
                 .Where(p =>
                     !string.IsNullOrWhiteSpace(p.Nationality) &&
                     !string.IsNullOrWhiteSpace(p.Position) &&
                     !string.IsNullOrWhiteSpace(p.CurrentClub) &&
                     p.Age > 0 &&
-                    !string.IsNullOrWhiteSpace(p.Height))
+                    !string.IsNullOrWhiteSpace(p.Height) &&
+                    // Player must be in an allowed competition
+                    (p.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
+                     p.Competitions != null && p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
                 .CountAsync();
 
             if (totalPlayers == 0)
             {
-                _logger.LogWarning("No eligible players found for Footdle");
+                _logger.LogWarning("No eligible players found for Footdle in allowed competitions");
                 return null;
             }
 
@@ -94,12 +99,16 @@ namespace backend.api.services
                 .Include(p => p.Club)
                 .Include(p => p.League)
                 .Include(p => p.Transfers)
+                .Include(p => p.Competitions)
                 .Where(p =>
                     !string.IsNullOrWhiteSpace(p.Nationality) &&
                     !string.IsNullOrWhiteSpace(p.Position) &&
                     !string.IsNullOrWhiteSpace(p.CurrentClub) &&
                     p.Age > 0 &&
-                    !string.IsNullOrWhiteSpace(p.Height))
+                    !string.IsNullOrWhiteSpace(p.Height) &&
+                    // Player must be in an allowed competition
+                    (p.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
+                     p.Competitions != null && p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
                 .OrderBy(p => p.Id) // Consistent ordering
                 .Skip(selectedIndex)
                 .Take(1)
