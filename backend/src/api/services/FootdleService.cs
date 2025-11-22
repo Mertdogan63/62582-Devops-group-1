@@ -1,0 +1,243 @@
+using backend.db;
+using backend.db.Models.Footdle;
+using backend.db.Models.Player;
+using Microsoft.EntityFrameworkCore;
+
+namespace backend.api.services
+{
+    public class FootdleService
+    {
+        private readonly ApplicationDbContext _dbContext;
+        private readonly ILogger<FootdleService> _logger;
+
+        public FootdleService(ApplicationDbContext dbContext, ILogger<FootdleService> logger)
+        {
+            _dbContext = dbContext;
+            _logger = logger;
+        }
+
+        /// <summary>
+        /// Gets the daily player deterministically based on today's date
+        /// </summary>
+        public async Task<PlayerModel?> GetDailyPlayerAsync()
+        {
+            DateTime today = DateTime.UtcNow.Date;
+
+            // Use date as seed for deterministic "random" selection
+            int daysSinceEpoch = (today - new DateTime(2025, 1, 1)).Days;
+            int seed = daysSinceEpoch;
+
+            // Get total count of eligible players (with all required data)
+            int totalPlayers = await _dbContext.Players
+                .Where(p =>
+                    !string.IsNullOrWhiteSpace(p.Nationality) &&
+                    !string.IsNullOrWhiteSpace(p.Position) &&
+                    !string.IsNullOrWhiteSpace(p.CurrentClub) &&
+                    p.Age > 0 &&
+                    !string.IsNullOrWhiteSpace(p.Height))
+                .CountAsync();
+
+            if (totalPlayers == 0)
+            {
+                _logger.LogWarning("No eligible players found for Footdle");
+                return null;
+            }
+
+            // Calculate deterministic index based on seed
+            int selectedIndex = seed % totalPlayers;
+
+            // Get the player at that index
+            PlayerModel? dailyPlayer = await _dbContext.Players
+                .Include(p => p.Club)
+                .Include(p => p.League)
+                .Include(p => p.Transfers)
+                .Where(p =>
+                    !string.IsNullOrWhiteSpace(p.Nationality) &&
+                    !string.IsNullOrWhiteSpace(p.Position) &&
+                    !string.IsNullOrWhiteSpace(p.CurrentClub) &&
+                    p.Age > 0 &&
+                    !string.IsNullOrWhiteSpace(p.Height))
+                .OrderBy(p => p.Id) // Consistent ordering
+                .Skip(selectedIndex)
+                .Take(1)
+                .FirstOrDefaultAsync();
+
+            return dailyPlayer;
+        }
+
+        /// <summary>
+        /// Compares a guessed player with the daily correct player
+        /// </summary>
+        public async Task<FootdleComparisonResponse> CompareGuessAsync(int guessedPlayerId)
+        {
+            PlayerModel? correctPlayer = await GetDailyPlayerAsync();
+            if (correctPlayer == null)
+            {
+                throw new InvalidOperationException("No daily player available for Footdle");
+            }
+
+            PlayerModel? guessedPlayer = await _dbContext.Players
+                .Include(p => p.Club)
+                .Include(p => p.League)
+                .Include(p => p.Transfers)
+                .FirstOrDefaultAsync(p => p.Id == guessedPlayerId);
+
+            if (guessedPlayer == null)
+            {
+                throw new ArgumentException($"Player with ID {guessedPlayerId} not found");
+            }
+
+            bool isCorrect = guessedPlayerId == correctPlayer.Id;
+
+            FootdleComparisonResponse response = new FootdleComparisonResponse
+            {
+                IsCorrect = isCorrect,
+                CorrectPlayerId = isCorrect ? correctPlayer.Id : null,
+                Comparison = new FootdlePlayerComparison
+                {
+                    Nation = CompareStrings(guessedPlayer.Nationality, correctPlayer.Nationality),
+                    Position = ComparePositions(guessedPlayer.Position, correctPlayer.Position),
+                    Club = CompareStrings(guessedPlayer.CurrentClub, correctPlayer.CurrentClub),
+                    League = CompareStrings(guessedPlayer.League?.leagueName, correctPlayer.League?.leagueName),
+                    Transfer = CompareNumbers(guessedPlayer.Transfers?.Count ?? 0, correctPlayer.Transfers?.Count ?? 0),
+                    Age = CompareNumbers(guessedPlayer.Age, correctPlayer.Age),
+                    Height = CompareHeights(guessedPlayer.Height, correctPlayer.Height),
+
+                    // Include guessed values for frontend display
+                    GuessedNation = guessedPlayer.Nationality ?? string.Empty,
+                    GuessedPosition = guessedPlayer.Position ?? string.Empty,
+                    GuessedClub = guessedPlayer.CurrentClub ?? string.Empty,
+                    GuessedLeague = guessedPlayer.League?.leagueName ?? string.Empty,
+                    GuessedTransferCount = guessedPlayer.Transfers?.Count,
+                    GuessedAge = guessedPlayer.Age,
+                    GuessedHeight = ParseHeight(guessedPlayer.Height)
+                }
+            };
+
+            return response;
+        }
+
+        /// <summary>
+        /// Gets info about today's daily player (only revealed after correct guess)
+        /// </summary>
+        public async Task<FootdleDailyPlayerInfo?> GetDailyPlayerInfoAsync()
+        {
+            PlayerModel? dailyPlayer = await GetDailyPlayerAsync();
+            if (dailyPlayer == null)
+            {
+                return null;
+            }
+
+            return new FootdleDailyPlayerInfo
+            {
+                PlayerId = dailyPlayer.Id,
+                PlayerName = dailyPlayer.Name,
+                Date = DateTime.UtcNow.Date
+            };
+        }
+
+        private ComparisonResult CompareStrings(string? guessed, string? correct)
+        {
+            if (string.IsNullOrWhiteSpace(guessed) || string.IsNullOrWhiteSpace(correct))
+            {
+                return ComparisonResult.NoMatch;
+            }
+
+            return string.Equals(guessed.Trim(), correct.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? ComparisonResult.Match
+                : ComparisonResult.NoMatch;
+        }
+
+        private ComparisonResult ComparePositions(string? guessed, string? correct)
+        {
+            // Handle position matching (could be enhanced to handle similar positions)
+            if (string.IsNullOrWhiteSpace(guessed) || string.IsNullOrWhiteSpace(correct))
+            {
+                return ComparisonResult.NoMatch;
+            }
+
+            // Exact match
+            if (string.Equals(guessed.Trim(), correct.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return ComparisonResult.Match;
+            }
+
+            // Could add partial matching logic here (e.g., "Midfielder" matches "Central Midfielder")
+            // For now, just exact match
+            return ComparisonResult.NoMatch;
+        }
+
+        private ComparisonResult CompareNumbers(int guessed, int correct)
+        {
+            if (guessed == correct)
+            {
+                return ComparisonResult.Match;
+            }
+            else if (correct > guessed)
+            {
+                return ComparisonResult.Higher;
+            }
+            else
+            {
+                return ComparisonResult.Lower;
+            }
+        }
+
+        private ComparisonResult CompareHeights(string? guessedHeight, string? correctHeight)
+        {
+            int? guessed = ParseHeight(guessedHeight);
+            int? correct = ParseHeight(correctHeight);
+
+            if (guessed == null || correct == null)
+            {
+                return ComparisonResult.NoMatch;
+            }
+
+            if (guessed == correct)
+            {
+                return ComparisonResult.Match;
+            }
+            else if (correct > guessed)
+            {
+                return ComparisonResult.Higher;
+            }
+            else
+            {
+                return ComparisonResult.Lower;
+            }
+        }
+
+        private int? ParseHeight(string? height)
+        {
+            if (string.IsNullOrWhiteSpace(height))
+            {
+                return null;
+            }
+
+            // Remove common units and spaces (e.g., "1.80m" -> "180", "180cm" -> "180")
+            string cleaned = height.Replace("m", "").Replace("cm", "").Replace(" ", "").Trim();
+
+            // Handle formats like "1.80" (meters) -> convert to cm
+            if (cleaned.Contains(".") || cleaned.Contains(","))
+            {
+                if (decimal.TryParse(cleaned.Replace(",", "."), out decimal meters))
+                {
+                    return (int)(meters * 100);
+                }
+            }
+
+            // Direct integer (assumed to be cm)
+            if (int.TryParse(cleaned, out int cm))
+            {
+                // If the number is too small, assume it's in meters and needs conversion
+                if (cm < 100)
+                {
+                    return cm * 100;
+                }
+                return cm;
+            }
+
+            return null;
+        }
+    }
+}

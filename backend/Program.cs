@@ -90,6 +90,7 @@ builder.Services.AddHttpClient<ClubService>().ConfigureQuietHttpClient();
 builder.Services.AddHttpClient<FootballPlayerService>().ConfigureQuietHttpClient();
 builder.Services.AddHttpClient<LeagueService>().ConfigureQuietHttpClient();
 builder.Services.AddScoped<DatabasePopulationService>();
+builder.Services.AddScoped<backend.api.services.FootdleService>();
 
 // Register the main service interface
 builder.Services.AddScoped<Backend.Services.Interfaces.IHightlyFootballService, backend.api.services.HightlyFootballService>();
