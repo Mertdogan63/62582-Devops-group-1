@@ -122,7 +122,7 @@ namespace backend.api.services
             // Ensure correct player has complete data
             correctPlayer = await _playerService.GetPlayerStatistics(correctPlayer.Id);
             
-            _logger.LogInformation($"Correct placer is: {correctPlayer.Name} ({correctPlayer.Id})");
+            _logger.LogInformation($"Correct player is: {correctPlayer.Name} ({correctPlayer.Id})");
 
             // Ensure guessed player has complete data by fetching from API/cache
             PlayerModel guessedPlayer;
@@ -166,9 +166,9 @@ namespace backend.api.services
                 }
             };
             
-            _logger.LogInformation($"Footdle comparison result:");
+            _logger.LogDebug($"Footdle comparison result:");
             foreach (var prop in response.Comparison.GetType().GetProperties()) {
-                _logger.LogInformation($"  {prop.Name}: {prop.GetValue(response.Comparison)}");
+                _logger.LogDebug($"  {prop.Name}: {prop.GetValue(response.Comparison)}");
             }
             
             return response;

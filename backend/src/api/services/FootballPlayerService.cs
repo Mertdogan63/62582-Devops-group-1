@@ -143,13 +143,13 @@ namespace backend.api.services.helper.FootballPlayer {
 
                 stopwatch.Stop();
                 _playerLogger.LogPlayerSuccess(playerId, nameof(GetPlayerStatistics), stopwatch.ElapsedMilliseconds);
-                _logger.LogInformation($"Player info:");
-                _logger.LogInformation("Name: {PlayerName}", player.Name);
-                _logger.LogInformation("Position: {PlayerPosition}", player.Position);
-                _logger.LogInformation("Nationality: {PlayerNationality}", player.Nationality);
-                _logger.LogInformation("Age: {PlayerAge}", player.Age);
-                _logger.LogInformation("Club: {ClubClubName}", player.Club.clubName);
-                _logger.LogInformation("League: {LeagueLeagueName}", player.League.leagueName);
+                _logger.LogDebug($"Player info:");
+                _logger.LogDebug("Name: {PlayerName}", player.Name);
+                _logger.LogDebug("Position: {PlayerPosition}", player.Position);
+                _logger.LogDebug("Nationality: {PlayerNationality}", player.Nationality);
+                _logger.LogDebug("Age: {PlayerAge}", player.Age);
+                _logger.LogDebug("Club: {ClubClubName}", player.Club.clubName);
+                _logger.LogDebug("League: {LeagueLeagueName}", player.League.leagueName);
                 return player;
             } catch (Exception ex) {
                 stopwatch.Stop();
