@@ -537,13 +537,8 @@ namespace backend.api.services.helper.FootballPlayer {
                 ToClub = new ClubDetailsModel { Name = transfer.To }
             };
 
-            Task<ClubModel> fromClubTask = _clubService.GetClubInfo(transfer.From);
-            Task<ClubModel> toClubTask = _clubService.GetClubInfo(transfer.To);
-
-            await Task.WhenAll(fromClubTask, toClubTask);
-
             try {
-                ClubModel fromClubInfo = await fromClubTask;
+                ClubModel fromClubInfo = await _clubService.GetClubInfo(transfer.From);
                 enrichedTransfer.FromClub.Logo = fromClubInfo.clubLogo;
                 enrichedTransfer.FromClub.Id = fromClubInfo.clubID;
             } catch (Exception ex) {
@@ -551,7 +546,7 @@ namespace backend.api.services.helper.FootballPlayer {
             }
 
             try {
-                ClubModel toClubInfo = await toClubTask;
+                ClubModel toClubInfo = await _clubService.GetClubInfo(transfer.To);
                 enrichedTransfer.ToClub.Logo = toClubInfo.clubLogo;
                 enrichedTransfer.ToClub.Id = toClubInfo.clubID;
             } catch (Exception ex) {
