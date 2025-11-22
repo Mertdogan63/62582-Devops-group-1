@@ -287,27 +287,27 @@ namespace backend.api.services
                 return null;
             }
 
-            // Remove common units and spaces (e.g., "1.80m" -> "180", "180cm" -> "180")
+            // Remove common units and spaces (e.g., "1.80m" -> "1.80", "180cm" -> "180")
             string cleaned = height.Replace("m", "").Replace("cm", "").Replace(" ", "").Trim();
 
-            // Handle formats like "1.80" (meters) -> convert to cm
-            if (cleaned.Contains(".") || cleaned.Contains(","))
+            // Try to parse as decimal to handle both "1.80" (meters) and "180.0" (cm)
+            if (decimal.TryParse(cleaned.Replace(",", "."), out decimal value))
             {
-                if (decimal.TryParse(cleaned.Replace(",", "."), out decimal meters))
+                // If value is small (< 3), it's in meters format (e.g., 1.70, 1.82)
+                if (value < 3.0m)
                 {
-                    return (int)(meters * 100);
+                    return (int)(value * 100);
                 }
-            }
-
-            // Direct integer (assumed to be cm)
-            if (int.TryParse(cleaned, out int cm))
-            {
-                // If the number is too small, assume it's in meters and needs conversion
-                if (cm < 100)
+                // If value is >= 100, it's already in cm (e.g., 170.0, 182.0)
+                else if (value >= 100)
                 {
-                    return cm * 100;
+                    return (int)value;
                 }
-                return cm;
+                // Edge case: values between 3-100 are ambiguous, treat as cm
+                else
+                {
+                    return (int)value;
+                }
             }
 
             return null;
