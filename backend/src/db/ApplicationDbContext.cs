@@ -23,6 +23,7 @@ namespace backend.db
         public DbSet<PlayerRumourModel> PlayerRumours { get; set; }
         public DbSet<PlayerNewsModel> PlayerNews { get; set; }
         public DbSet<MarketValueHistoryModel> MarketValueHistory { get; set; }
+        public DbSet<PlayerCompetitionParticipation> PlayerCompetitions { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -96,6 +97,18 @@ namespace backend.db
                     .WithOne()
                     .HasForeignKey(m => m.PlayerId)
                     .IsRequired(true);
+
+                // One-to-many relationship with Competitions
+                entity.HasMany(p => p.Competitions)
+                    .WithOne()
+                    .HasForeignKey(c => c.PlayerId)
+                    .IsRequired(true);
+            });
+
+            modelBuilder.Entity<PlayerCompetitionParticipation>(entity =>
+            {
+                entity.HasKey(c => c.Id);
+                entity.Property(c => c.Id).ValueGeneratedOnAdd();
             });
         }
     }

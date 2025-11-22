@@ -4,9 +4,10 @@ using System.Text.RegularExpressions;
 using backend.db;
 using backend.db.Models.Club;
 using backend.db.Models.League;
-using backend.db.Models.Player;
 using backend.db.Models.Transfer;
 using Microsoft.EntityFrameworkCore;
+using backend.db.Models.Player;
+using Npgsql;
 
 namespace backend.api.services.helper.Persistence
 {
@@ -17,6 +18,7 @@ namespace backend.api.services.helper.Persistence
     public class PlayerDataCache
     {
         private readonly ApplicationDbContext _dbContext;
+        private static bool _competitionsTableMissing;
 
         public PlayerDataCache(ApplicationDbContext dbContext)
         {
@@ -26,25 +28,17 @@ namespace backend.api.services.helper.Persistence
         /// <summary>
         /// Retrieves a cached player including optional navigation properties.
         /// </summary>
-        public Task<PlayerModel?> GetCachedPlayerAsync(int playerId, bool includeCollections = true)
+        public async Task<PlayerModel?> GetCachedPlayerAsync(int playerId, bool includeCollections = true)
         {
-            IQueryable<PlayerModel> query = _dbContext.Players
-                .AsNoTracking()
-                .AsSplitQuery()
-                .Include(p => p.Club)
-                .Include(p => p.League);
-
-            if (includeCollections)
+            try
             {
-                query = query
-                    .Include(p => p.Transfers)
-                    .Include(p => p.LatestTransfer)
-                    .Include(p => p.Rumours)
-                    .Include(p => p.RelatedNews)
-                    .Include(p => p.MarketValueHistory);
+                return await GetCachedPlayerInternalAsync(playerId, includeCollections, includeCompetitions: !_competitionsTableMissing);
             }
-
-            return query.FirstOrDefaultAsync(p => p.Id == playerId);
+            catch (PostgresException ex) when (IsMissingTable(ex))
+            {
+                _competitionsTableMissing = true;
+                return await GetCachedPlayerInternalAsync(playerId, includeCollections, includeCompetitions: false);
+            }
         }
 
         /// <summary>
@@ -52,16 +46,9 @@ namespace backend.api.services.helper.Persistence
         /// </summary>
         public async Task<PlayerModel> UpsertPlayerAsync(PlayerModel source, bool replaceCollections = true)
         {
-            PlayerModel? existing = await _dbContext.Players
-                .AsSplitQuery()
-                .Include(p => p.Club)
-                .Include(p => p.League)
-                .Include(p => p.Transfers)
-                .Include(p => p.LatestTransfer)
-                .Include(p => p.Rumours)
-                .Include(p => p.RelatedNews)
-                .Include(p => p.MarketValueHistory)
-                .FirstOrDefaultAsync(p => p.Id == source.Id);
+            bool competitionsAvailable = !_competitionsTableMissing;
+            (PlayerModel? existing, bool loaderFoundCompetitions) = await TryLoadPlayerWithCompetitionsAsync(source.Id, includeCollections: true);
+            competitionsAvailable &= loaderFoundCompetitions;
 
             if (existing == null)
             {
@@ -73,6 +60,10 @@ namespace backend.api.services.helper.Persistence
 
             await AssignClubAsync(existing, source.Club);
             await AssignLeagueAsync(existing, source.League);
+            if (competitionsAvailable)
+            {
+                ReplaceCompetitions(existing, source.Competitions);
+            }
 
             if (replaceCollections)
             {
@@ -83,6 +74,13 @@ namespace backend.api.services.helper.Persistence
             }
             else
             {
+                if ((existing.Competitions == null || existing.Competitions.Count == 0) && (source.Competitions?.Count > 0))
+                {
+                    if (competitionsAvailable)
+                    {
+                        ReplaceCompetitions(existing, source.Competitions);
+                    }
+                }
                 if ((existing.Transfers == null || existing.Transfers.Count == 0) && (source.Transfers?.Count > 0))
                 {
                     ReplaceTransfers(existing, source.Transfers);
@@ -398,5 +396,128 @@ namespace backend.api.services.helper.Persistence
 
         private static bool HasMeaningfulTransfer(TransferModel transfer) =>
             !string.IsNullOrWhiteSpace(transfer.To) || !string.IsNullOrWhiteSpace(transfer.From);
+
+        private void ReplaceCompetitions(PlayerModel player, IEnumerable<PlayerCompetitionParticipation>? competitions)
+        {
+            if (player.Competitions == null)
+            {
+                player.Competitions = new List<PlayerCompetitionParticipation>();
+            }
+            else if (player.Competitions.Count > 0)
+            {
+                _dbContext.PlayerCompetitions.RemoveRange(player.Competitions);
+                player.Competitions.Clear();
+            }
+
+            if (competitions == null)
+            {
+                return;
+            }
+
+            foreach (PlayerCompetitionParticipation competition in competitions)
+            {
+                player.Competitions.Add(new PlayerCompetitionParticipation
+                {
+                    PlayerId = player.Id,
+                    LeagueId = competition.LeagueId,
+                    LeagueName = competition.LeagueName,
+                    Type = competition.Type,
+                    Club = competition.Club,
+                    Season = competition.Season
+                });
+            }
+        }
+
+        private async Task<PlayerModel?> GetCachedPlayerInternalAsync(int playerId, bool includeCollections, bool includeCompetitions)
+        {
+            try
+            {
+                IQueryable<PlayerModel> query = _dbContext.Players
+                    .AsNoTracking()
+                    .AsSplitQuery()
+                    .Include(p => p.Club)
+                    .Include(p => p.League);
+
+                if (includeCompetitions)
+                {
+                    query = query.Include(p => p.Competitions);
+                }
+
+                if (includeCollections)
+                {
+                    query = query
+                        .Include(p => p.Transfers)
+                        .Include(p => p.LatestTransfer)
+                        .Include(p => p.Rumours)
+                        .Include(p => p.RelatedNews)
+                        .Include(p => p.MarketValueHistory);
+                }
+
+                return await query.FirstOrDefaultAsync(p => p.Id == playerId);
+            }
+            catch (PostgresException ex) when (IsMissingTable(ex))
+            {
+                if (includeCompetitions)
+                {
+                    // Retry without competitions if the table is missing
+                    return await GetCachedPlayerInternalAsync(playerId, includeCollections, includeCompetitions: false);
+                }
+
+                return null;
+            }
+        }
+
+        private async Task<(PlayerModel? Player, bool CompetitionsAvailable)> TryLoadPlayerWithCompetitionsAsync(int playerId, bool includeCollections)
+        {
+            bool competitionsAvailable = true;
+
+            try
+            {
+                IQueryable<PlayerModel> query = _dbContext.Players
+                    .AsSplitQuery()
+                    .Include(p => p.Club)
+                    .Include(p => p.League)
+                    .Include(p => p.Competitions);
+
+                if (includeCollections)
+                {
+                    query = query
+                        .Include(p => p.Transfers)
+                        .Include(p => p.LatestTransfer)
+                        .Include(p => p.Rumours)
+                        .Include(p => p.RelatedNews)
+                        .Include(p => p.MarketValueHistory);
+                }
+
+                PlayerModel? player = await query.FirstOrDefaultAsync(p => p.Id == playerId);
+                return (player, competitionsAvailable);
+            }
+            catch (PostgresException ex) when (IsMissingTable(ex))
+            {
+                _competitionsTableMissing = true;
+                competitionsAvailable = false;
+
+                IQueryable<PlayerModel> query = _dbContext.Players
+                    .AsSplitQuery()
+                    .Include(p => p.Club)
+                    .Include(p => p.League);
+
+                if (includeCollections)
+                {
+                    query = query
+                        .Include(p => p.Transfers)
+                        .Include(p => p.LatestTransfer)
+                        .Include(p => p.Rumours)
+                        .Include(p => p.RelatedNews)
+                        .Include(p => p.MarketValueHistory);
+                }
+
+                PlayerModel? player = await query.FirstOrDefaultAsync(p => p.Id == playerId);
+                return (player, competitionsAvailable);
+            }
+        }
+
+        private static bool IsMissingTable(PostgresException ex) =>
+            string.Equals(ex.SqlState, "42P01", StringComparison.OrdinalIgnoreCase);
     }
 }

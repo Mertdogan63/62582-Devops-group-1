@@ -187,7 +187,12 @@ namespace backend.api.services.helper.FootballPlayer {
         /// Searches for a player by name and returns the best matching player with full stats.
         /// </summary>
         public async Task<PlayerModel> SearchPlayerByName(string playerName) {
-            List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, 10);
+            List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, int.MaxValue);
+            _logger.LogInformation("SearchPlayerByName '{PlayerName}': found {Count} local matches", playerName, localCandidates.Count);
+            foreach (PlayerSearchCandidate candidate in localCandidates) {
+                _logger.LogInformation($"Found candidate {candidate.Id}: {candidate.Name}");
+            }
+
             List<PlayerSearchCandidate> filteredLocal = await FilterCandidatesByAllowedCompetitions(localCandidates, 5);
 
             foreach (PlayerSearchCandidate candidate in filteredLocal.Take(5)) {
@@ -779,12 +784,27 @@ namespace backend.api.services.helper.FootballPlayer {
 
         private static bool IsPlayerInAllowedCompetition(PlayerModel player)
         {
+            // Primary league ID/name
             int? leagueId = player.LeagueId ?? player.League?.leagueID;
-            if (leagueId.HasValue && leagueId.Value > 0)
+            if (leagueId.HasValue && leagueId.Value > 0 && AllowedCompetitionIds.Contains(leagueId.Value))
             {
-                if (AllowedCompetitionIds.Contains(leagueId.Value))
+                return true;
+            }
+
+            // Any competition participation (leagues + tournaments)
+            if (player.Competitions != null)
+            {
+                foreach (PlayerCompetitionParticipation competition in player.Competitions)
                 {
-                    return true;
+                    if (competition.LeagueId.HasValue && AllowedCompetitionIds.Contains(competition.LeagueId.Value))
+                    {
+                        return true;
+                    }
+
+                    if (IsAllowedCompetitionName(competition.LeagueName))
+                    {
+                        return true;
+                    }
                 }
             }
 

@@ -18,6 +18,7 @@ namespace backend.api.services.Population
         private readonly APIService _apiService;
         private readonly string _url;
         private readonly ApplicationDbContext _dbContext;
+        private static bool _schemaEnsured;
 
         public DatabasePopulationService(IHttpClientFactory httpClientFactory, IConfiguration config, ApplicationDbContext dbContext)
         {
@@ -31,6 +32,8 @@ namespace backend.api.services.Population
 
         public async Task<int> PopulateLeaguesAsync(bool forceRefresh = false, int limit = 100)
         {
+            await EnsureSchemaAsync();
+
             if (!forceRefresh && await _dbContext.Leagues.AnyAsync())
             {
                 int count = await _dbContext.Leagues.CountAsync();
@@ -131,6 +134,8 @@ namespace backend.api.services.Population
 
         public async Task<int> PopulateClubsAsync(bool forceRefresh = false, int limit = 500)
         {
+            await EnsureSchemaAsync();
+
             if (!forceRefresh && await _dbContext.Clubs.AnyAsync())
             {
                 int count = await _dbContext.Clubs.CountAsync();
@@ -226,6 +231,8 @@ namespace backend.api.services.Population
             int? maxPlayers = null,
             int batchDelayMs = 0)
         {
+            await EnsureSchemaAsync();
+
             PlayerPopulationResult result = new PlayerPopulationResult
             {
                 Success = true,
@@ -505,6 +512,25 @@ namespace backend.api.services.Population
             }
 
             return null;
+        }
+
+        private async Task EnsureSchemaAsync()
+        {
+            if (_schemaEnsured)
+            {
+                return;
+            }
+
+            try
+            {
+                await _dbContext.Database.MigrateAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"⚠️ Unable to apply migrations automatically: {ex.Message}. Continuing with existing schema.");
+            }
+
+            _schemaEnsured = true;
         }
 
         public async Task<DatabasePopulationResult> PopulateDatabaseAsync(DatabasePopulationOptions? options = null)

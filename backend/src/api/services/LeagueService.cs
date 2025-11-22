@@ -211,28 +211,41 @@ namespace backend.api.services.helper.League
 
         string json = await response.Content.ReadAsStringAsync();
 
-        try
-        {
-            FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
-
-            if (statsResponse == null || statsResponse.Length == 0 || statsResponse[0].PerCompetition.Count == 0)
+            try
             {
-                _logger.LogDebug("No competition data found in statistics response for player {PlayerId}", player.Id);
-                return;
-            }
+                FootballPlayerStatisticsAPIModel[]? statsResponse = JsonSerializer.Deserialize<FootballPlayerStatisticsAPIModel[]>(json);
 
-            string? clubName = player.Club?.clubName;
-            List<FootballPlayerCompetitionStatisticsAPIModel> competitions = statsResponse[0].PerCompetition
-                .Where(c => !string.IsNullOrWhiteSpace(c.League))
-                .OrderBy(c => GetCompetitionPriority(c, clubName))
-                .ThenByDescending(c => ParseSeasonYear(c.Season))
-                .ToList();
+                if (statsResponse == null || statsResponse.Length == 0 || statsResponse[0].PerCompetition.Count == 0)
+                {
+                    _logger.LogDebug("No competition data found in statistics response for player {PlayerId}", player.Id);
+                    return;
+                }
 
-            string? fallbackLeagueName = null;
+                string? clubName = player.Club?.clubName;
+                List<FootballPlayerCompetitionStatisticsAPIModel> competitions = statsResponse[0].PerCompetition
+                    .Where(c => !string.IsNullOrWhiteSpace(c.League))
+                    .OrderBy(c => GetCompetitionPriority(c, clubName))
+                    .ThenByDescending(c => ParseSeasonYear(c.Season))
+                    .ToList();
 
-            foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions)
-            {
-                string leagueName = competition.League.Trim();
+                Dictionary<string, int> leagueIdsByName = await ResolveLeagueIdsAsync(competitions);
+
+                player.Competitions = competitions
+                    .Select(c => new PlayerCompetitionParticipation
+                    {
+                        LeagueName = c.League?.Trim() ?? string.Empty,
+                        LeagueId = TryGetLeagueId(leagueIdsByName, c.League),
+                        Type = c.Type ?? string.Empty,
+                        Club = c.Club ?? string.Empty,
+                        Season = c.Season ?? string.Empty
+                    })
+                    .ToList();
+
+                string? fallbackLeagueName = null;
+
+                foreach (FootballPlayerCompetitionStatisticsAPIModel competition in competitions)
+                {
+                    string leagueName = competition.League.Trim();
                 fallbackLeagueName ??= leagueName;
 
                 try
@@ -258,11 +271,11 @@ namespace backend.api.services.helper.League
         {
             _logger.LogWarning(ex, "Could not parse player statistics for player {PlayerId}", player.Id);
         }
-    }
+        }
 
-    private static int GetCompetitionPriority(FootballPlayerCompetitionStatisticsAPIModel competition, string? currentClubName)
-    {
-        int score = 0;
+        private static int GetCompetitionPriority(FootballPlayerCompetitionStatisticsAPIModel competition, string? currentClubName)
+        {
+            int score = 0;
 
         if (!string.IsNullOrWhiteSpace(currentClubName) &&
             !string.Equals(competition.Club, currentClubName, StringComparison.OrdinalIgnoreCase))
@@ -324,6 +337,58 @@ namespace backend.api.services.helper.League
         }
 
         return 2000 + year;
+    }
+
+    private async Task<Dictionary<string, int>> ResolveLeagueIdsAsync(IEnumerable<FootballPlayerCompetitionStatisticsAPIModel> competitions)
+    {
+        Dictionary<string, int> result = new(StringComparer.OrdinalIgnoreCase);
+
+        if (_dbContext == null)
+        {
+            return result;
+        }
+
+        List<string> names = competitions
+            .Select(c => c.League?.Trim())
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (names.Count == 0)
+        {
+            return result;
+        }
+
+        List<LeagueModel> leagues = await _dbContext.Leagues
+            .AsNoTracking()
+            .Where(l => names.Contains(l.leagueName))
+            .ToListAsync();
+
+        foreach (LeagueModel league in leagues)
+        {
+            if (!result.ContainsKey(league.leagueName))
+            {
+                result.Add(league.leagueName, league.leagueID);
+            }
+        }
+
+        return result;
+    }
+
+    private static int? TryGetLeagueId(Dictionary<string, int> lookup, string? leagueName)
+    {
+        if (string.IsNullOrWhiteSpace(leagueName))
+        {
+            return null;
+        }
+
+        if (lookup.TryGetValue(leagueName.Trim(), out int id))
+        {
+            return id;
+        }
+
+        return null;
     }
 
         

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using backend.db.Models.Club;
 using backend.db.Models.League;
 using backend.db.Models.Transfer;
+using System.ComponentModel.DataAnnotations.Schema;
 
 
 namespace backend.db.Models.Player
@@ -55,5 +56,6 @@ namespace backend.db.Models.Player
         public List<PlayerRumourModel> Rumours { get; set; } = new List<PlayerRumourModel>();
         public List<PlayerNewsModel> RelatedNews { get; set; } = new List<PlayerNewsModel>();
         public List<MarketValueHistoryModel> MarketValueHistory { get; set; } = new List<MarketValueHistoryModel>();
+        public List<PlayerCompetitionParticipation> Competitions { get; set; } = new List<PlayerCompetitionParticipation>();
     }
 }
