@@ -228,7 +228,7 @@ namespace Backend.Tests.Unit.DTO
             PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
-            Assert.Equal(string.Empty, result.Transfers[0].Fee);
+            Assert.Equal("Free", result.Transfers[0].Fee);
         }
 
         [Fact]
