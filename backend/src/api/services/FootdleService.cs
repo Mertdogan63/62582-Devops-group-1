@@ -54,7 +54,7 @@ namespace backend.api.services
         private int GetCurrentPeriod()
         {
             DateTime now = DateTime.UtcNow;
-            DateTime epoch = new DateTime(2025, 1, 1, _resetHourUtc, 0, 0, DateTimeKind.Utc);
+            DateTime epoch = new DateTime(now.Year, 1, 1, _resetHourUtc, 0, 0, DateTimeKind.Utc);
 
             // Calculate hours since epoch
             TimeSpan elapsed = now - epoch;

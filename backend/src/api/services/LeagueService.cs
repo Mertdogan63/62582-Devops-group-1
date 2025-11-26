@@ -278,13 +278,13 @@ namespace backend.api.services.helper.League
                     .ThenByDescending(c => ParseSeasonYear(c.Season))
                     .ToList();
 
-                Dictionary<string, int> leagueIdsByName = await ResolveLeagueIdsAsync(competitions);
+                List<LeagueModel> leagueIdsByName = await ResolveLeagueIdsAsync(competitions);
 
                 player.Competitions = competitions
                     .Select(c => new PlayerCompetitionParticipation
                     {
                         LeagueName = c.League?.Trim() ?? string.Empty,
-                        LeagueId = TryGetLeagueId(leagueIdsByName, c.League),
+                        LeagueId = leagueIdsByName.Where(libn => libn.leagueName == c.League).Select(libn => libn.leagueID).First(),
                         Type = c.Type ?? string.Empty,
                         Club = c.Club ?? string.Empty,
                         Season = c.Season ?? string.Empty
@@ -371,58 +371,29 @@ namespace backend.api.services.helper.League
         return 2000 + year;
     }
 
-    private async Task<Dictionary<string, int>> ResolveLeagueIdsAsync(IEnumerable<FootballPlayerCompetitionStatisticsAPIModel> competitions)
+    private async Task<List<LeagueModel>> ResolveLeagueIdsAsync(IEnumerable<FootballPlayerCompetitionStatisticsAPIModel> competitions)
     {
-        Dictionary<string, int> result = new(StringComparer.OrdinalIgnoreCase);
+        List<LeagueModel> result = new List<LeagueModel>();
 
         if (_dbContext == null)
         {
             return result;
         }
 
-        List<string> names = competitions
-            .Select(c => c.League?.Trim())
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .Select(n => n!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (names.Count == 0)
-        {
-            return result;
-        }
-
         List<LeagueModel> leagues = await _dbContext.Leagues
             .AsNoTracking()
-            .Where(l => names.Contains(l.leagueName))
+            .Where(l => competitions.Where(c => c.League == l.leagueName).First().League == l.leagueName)
+            .Select(l => new LeagueModel()
+            {
+                leagueName = l.leagueName,
+                leagueID = l.leagueID
+            })
             .ToListAsync();
 
-        foreach (LeagueModel league in leagues)
-        {
-            if (!result.ContainsKey(league.leagueName))
-            {
-                result.Add(league.leagueName, league.leagueID);
-            }
-        }
+        result.AddRange(leagues);
 
         return result;
     }
-
-    private static int? TryGetLeagueId(Dictionary<string, int> lookup, string? leagueName)
-    {
-        if (string.IsNullOrWhiteSpace(leagueName))
-        {
-            return null;
-        }
-
-        if (lookup.TryGetValue(leagueName.Trim(), out int id))
-        {
-            return id;
-        }
-
-        return null;
-    }
-
         
     }
 }

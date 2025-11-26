@@ -45,13 +45,10 @@ bool runningInContainer = string.Equals(
 if (!string.IsNullOrEmpty(dbPassword))
 {
     int.TryParse(dbPortRaw, out int hostPort);
-    if (hostPort <= 0)
-    {
-        hostPort = 5432;
-    }
+    
 
     string host = runningInContainer ? "db" : "localhost";
-    int port = runningInContainer ? 5432 : hostPort;
+    int port = runningInContainer ? hostPort : throw new InvalidOperationException("Missing hostPort");
 
     connectionString = $"Host={host};Port={port};Database=football_db;Username=postgres;Password={dbPassword}";
 }
@@ -134,16 +131,9 @@ builder.WebHost.ConfigureKestrel(options =>
             // Only use HTTPS if certificate is configured (optional for Docker/Production without certs)
             if (!string.IsNullOrEmpty(certificatePath) && !string.IsNullOrEmpty(certificatePassword))
             {
-                if (File.Exists(certificatePath))
-                {
-                    listenOptions.UseHttps(certificatePath, certificatePassword);
-                    isHttpsEnabled = true;
-                    Log.Information("✅ HTTPS enabled with certificate.");
-                }
-                else
-                {
-                    Log.Information($"⚠️  Certificate file not found at {certificatePath}. Running HTTP only.");
-                }
+                listenOptions.UseHttps(certificatePath, certificatePassword);
+                isHttpsEnabled = true;
+                Log.Information("✅ HTTPS enabled with certificate.");
             }
             else
             {
@@ -170,10 +160,6 @@ bool disablePopulationOnStartup =
 
 if (!disablePopulationOnStartup)
 {
-    Console.WriteLine("\n" + new string('=', 80));
-    Console.WriteLine("🔄 POPULATING DATABASE");
-    Console.WriteLine(new string('=', 80));
-
     try
     {
         using IServiceScope scope = app.Services.CreateScope();
