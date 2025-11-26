@@ -3,7 +3,6 @@ using backend.db;
 using backend.db.Models.Footdle;
 using backend.db.Models.Player;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace backend.api.services
 {
@@ -192,11 +191,6 @@ namespace backend.api.services
                 }
             };
             
-            _logger.LogDebug($"Footdle comparison result:");
-            foreach (var prop in response.Comparison.GetType().GetProperties()) {
-                _logger.LogDebug($"  {prop.Name}: {prop.GetValue(response.Comparison)}");
-            }
-            
             return response;
         }
 
@@ -347,7 +341,7 @@ namespace backend.api.services
             }
 
             // Get the most recent transfer (assuming they're ordered by date)
-            var latestTransfer = player.Transfers
+            db.Models.Transfer.TransferModel? latestTransfer = player.Transfers
                 .OrderByDescending(t => t.Season)
                 .ThenByDescending(t => t.TransferDate)
                 .FirstOrDefault();

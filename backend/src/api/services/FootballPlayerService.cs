@@ -429,11 +429,7 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ThenBy(c => c.Candidate.Id)
                 .ToList();
 
-            /*_logger.LogInformation("FindLocalPlayerCandidates '{PlayerName}': {RankedCandidatesCount} ranked candidates before allowed-competition filter", playerName, rankedCandidates.Count);
-            foreach (var entry in rankedCandidates)
-            {
-                _logger.LogInformation("  Ranked candidate {Id}: {Name} (score={Score}, tieBreaker={TieBreaker})", entry.Candidate.Id, entry.Candidate.Name, entry.Candidate.Score, entry.Candidate.TieBreaker);
-            }*/
+
 
             List<PlayerSearchCandidate> filteredCandidates = new();
 
