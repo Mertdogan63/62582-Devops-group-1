@@ -44,11 +44,13 @@ bool runningInContainer = string.Equals(
 
 if (!string.IsNullOrEmpty(dbPassword))
 {
-    int.TryParse(dbPortRaw, out int hostPort);
-    
+    if (!int.TryParse(dbPortRaw, out int hostPort))
+    {
+        throw new InvalidOperationException("Missing or invalid dbPort in environment variables");
+    }
 
     string host = runningInContainer ? "db" : "localhost";
-    int port = runningInContainer ? hostPort : throw new InvalidOperationException("Missing hostPort");
+    int port = hostPort;
 
     connectionString = $"Host={host};Port={port};Database=football_db;Username=postgres;Password={dbPassword}";
 }
