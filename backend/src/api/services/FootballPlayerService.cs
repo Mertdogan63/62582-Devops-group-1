@@ -426,10 +426,10 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ThenBy(c => c.Candidate.Id)
                 .ToList();
 
-            _logger.LogInformation("FindLocalPlayerCandidates '{PlayerName}': found {CandidateCount} candidates before filtering (requested limit {Limit})", playerName, rankedCandidates.Count, limit);
+            _logger.LogDebug("FindLocalPlayerCandidates '{PlayerName}': found {CandidateCount} candidates before filtering (requested limit {Limit})", playerName, rankedCandidates.Count, limit);
             foreach (var entry in rankedCandidates)
             {
-                _logger.LogInformation("  Candidate {Id}: {Name} (score={Score}, tieBreaker={TieBreaker})", entry.Candidate.Id, entry.Candidate.Name, entry.Candidate.Score, entry.Candidate.TieBreaker);
+                _logger.LogDebug("  Candidate {Id}: {Name} (score={Score}, tieBreaker={TieBreaker})", entry.Candidate.Id, entry.Candidate.Name, entry.Candidate.Score, entry.Candidate.TieBreaker);
             }
 
             List<PlayerSearchCandidate> filteredCandidates = new();
@@ -450,10 +450,10 @@ namespace backend.api.services.helper.FootballPlayer {
                 }
             }
 
-            _logger.LogInformation("FindLocalPlayerCandidates '{PlayerName}': {FilteredCount} candidates after filtering (returning up to {Limit})", playerName, filteredCandidates.Count, limit);
+            _logger.LogDebug("FindLocalPlayerCandidates '{PlayerName}': {FilteredCount} candidates after filtering (returning up to {Limit})", playerName, filteredCandidates.Count, limit);
             foreach (var candidate in filteredCandidates)
             {
-                _logger.LogInformation("  Filtered candidate {Id}: {Name} (score={Score})", candidate.Id, candidate.Name, candidate.Score);
+                _logger.LogDebug("  Filtered candidate {Id}: {Name} (score={Score})", candidate.Id, candidate.Name, candidate.Score);
             }
 
             return filteredCandidates;
