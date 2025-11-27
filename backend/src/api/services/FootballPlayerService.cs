@@ -20,8 +20,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
-namespace backend.api.services.helper.FootballPlayer {
-    public class FootballPlayerService {
+namespace backend.api.services.helper.FootballPlayer
+{
+    public class FootballPlayerService
+    {
         private readonly APIService _apiService;
         private readonly HttpClient _httpClient;
         private readonly string _url;
@@ -53,7 +55,8 @@ namespace backend.api.services.helper.FootballPlayer {
 
 
         [ActivatorUtilitiesConstructor]
-        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, FootballPlayerLogger playerLogger, ILogger<FootballPlayerService> logger, ClubService clubService, LeagueService leagueService) {
+        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext, FootballPlayerLogger playerLogger, ILogger<FootballPlayerService> logger, ClubService clubService, LeagueService leagueService)
+        {
             _httpClient = httpClient;
             _config = config;
             _dbContext = dbContext;
@@ -70,15 +73,6 @@ namespace backend.api.services.helper.FootballPlayer {
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
-        public FootballPlayerService(HttpClient httpClient, IConfiguration config, ApplicationDbContext? dbContext)
-            : this(httpClient, config, dbContext,
-                new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance),
-                NullLogger<FootballPlayerService>.Instance,
-                new ClubService(httpClient, config, dbContext, NullLogger<ClubService>.Instance),
-                new LeagueService(httpClient, config, dbContext, NullLogger<LeagueService>.Instance))
-        {
-        }
-
         public FootballPlayerService(HttpClient httpClient, IConfiguration config)
             : this(httpClient, config, null,
                 new FootballPlayerLogger(NullLogger<FootballPlayerLogger>.Instance),
@@ -89,11 +83,13 @@ namespace backend.api.services.helper.FootballPlayer {
         }
 
 
-        public async Task<PlayerModel> GetPlayerStats(int playerId) {
+        public async Task<PlayerModel> GetPlayerStats(int playerId)
+        {
             Stopwatch stopwatch = Stopwatch.StartNew();
             _playerLogger.LogPlayerRequest(playerId, nameof(GetPlayerStats));
 
-            try {
+            try
+            {
                 PlayerModel player = await EnsurePlayerDataAsync(
                     playerId,
                     PlayerDataRequirements.BasicProfile | PlayerDataRequirements.Transfers);
@@ -101,18 +97,22 @@ namespace backend.api.services.helper.FootballPlayer {
                 stopwatch.Stop();
                 _playerLogger.LogPlayerSuccess(playerId, nameof(GetPlayerStats), stopwatch.ElapsedMilliseconds);
                 return player;
-            } catch (Exception ex) {
+            }
+            catch (Exception ex)
+            {
                 stopwatch.Stop();
                 _playerLogger.LogPlayerError(playerId, nameof(GetPlayerStats), ex);
                 throw;
             }
         }
 
-        public async Task<PlayerModel> GetPlayerWithClubLogo(int playerId) {
+        public async Task<PlayerModel> GetPlayerWithClubLogo(int playerId)
+        {
             Stopwatch stopwatch = Stopwatch.StartNew();
             _playerLogger.LogPlayerRequest(playerId, nameof(GetPlayerWithClubLogo));
 
-            try {
+            try
+            {
                 PlayerModel player = await EnsurePlayerDataAsync(
                     playerId,
                     PlayerDataRequirements.BasicProfile |
@@ -122,18 +122,22 @@ namespace backend.api.services.helper.FootballPlayer {
                 stopwatch.Stop();
                 _playerLogger.LogPlayerSuccess(playerId, nameof(GetPlayerWithClubLogo), stopwatch.ElapsedMilliseconds);
                 return player;
-            } catch (Exception ex) {
+            }
+            catch (Exception ex)
+            {
                 stopwatch.Stop();
                 _playerLogger.LogPlayerError(playerId, nameof(GetPlayerWithClubLogo), ex);
                 throw;
             }
         }
 
-        public async Task<PlayerModel> GetPlayerStatistics(int playerId) {
+        public async Task<PlayerModel> GetPlayerStatistics(int playerId)
+        {
             Stopwatch stopwatch = Stopwatch.StartNew();
             _playerLogger.LogPlayerRequest(playerId, nameof(GetPlayerStatistics));
 
-            try {
+            try
+            {
                 PlayerModel player = await EnsurePlayerDataAsync(
                     playerId,
                     PlayerDataRequirements.BasicProfile |
@@ -151,7 +155,9 @@ namespace backend.api.services.helper.FootballPlayer {
                 _logger.LogDebug("Club: {ClubClubName}", player.Club.clubName);
                 _logger.LogDebug("League: {LeagueLeagueName}", player.League.leagueName);
                 return player;
-            } catch (Exception ex) {
+            }
+            catch (Exception ex)
+            {
                 stopwatch.Stop();
                 _playerLogger.LogPlayerError(playerId, nameof(GetPlayerStatistics), ex);
                 throw;
@@ -163,11 +169,13 @@ namespace backend.api.services.helper.FootballPlayer {
         /// Gets player transfer history with club names and logos
         /// Uses caching for efficient bulk processing
         /// </summary>
-        public async Task<TransferHistoryResponseModel> GetPlayerTransferHistory(int playerId) {
+        public async Task<TransferHistoryResponseModel> GetPlayerTransferHistory(int playerId)
+        {
             Stopwatch stopwatch = Stopwatch.StartNew();
             _playerLogger.LogPlayerRequest(playerId, nameof(GetPlayerTransferHistory));
 
-            try {
+            try
+            {
                 PlayerModel player = await EnsurePlayerDataAsync(
                     playerId,
                     PlayerDataRequirements.BasicProfile | PlayerDataRequirements.Transfers);
@@ -176,7 +184,9 @@ namespace backend.api.services.helper.FootballPlayer {
                 stopwatch.Stop();
                 _playerLogger.LogPlayerSuccess(playerId, nameof(GetPlayerTransferHistory), stopwatch.ElapsedMilliseconds);
                 return response;
-            } catch (Exception ex) {
+            }
+            catch (Exception ex)
+            {
                 stopwatch.Stop();
                 _playerLogger.LogPlayerError(playerId, nameof(GetPlayerTransferHistory), ex);
                 throw;
@@ -186,14 +196,19 @@ namespace backend.api.services.helper.FootballPlayer {
         /// <summary>
         /// Searches for a player by name and returns the best matching player with full stats.
         /// </summary>
-        public async Task<PlayerModel> SearchPlayerByName(string playerName) {
+        public async Task<PlayerModel> SearchPlayerByName(string playerName)
+        {
             List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, int.MaxValue);
             List<PlayerSearchCandidate> filteredLocal = await FilterCandidatesByAllowedCompetitions(localCandidates, 5);
 
-            foreach (PlayerSearchCandidate candidate in filteredLocal.Take(5)) {
-                try {
+            foreach (PlayerSearchCandidate candidate in filteredLocal.Take(5))
+            {
+                try
+                {
                     return await GetPlayerStats(candidate.Id);
-                } catch (Exception ex) {
+                }
+                catch (Exception ex)
+                {
                     _logger.LogWarning(ex, "Failed to fetch player {PlayerId} from filtered local candidates", candidate.Id);
                 }
             }
@@ -202,7 +217,8 @@ namespace backend.api.services.helper.FootballPlayer {
             List<PlayerSearchCandidate> filteredApi = await FilterCandidatesByAllowedCompetitions(apiCandidates, 5);
             PlayerSearchCandidate? bestCandidate = filteredApi.FirstOrDefault();
 
-            if (bestCandidate == null) {
+            if (bestCandidate == null)
+            {
                 throw new Exception($"No player found with name: {playerName} in allowed leagues/tournaments");
             }
 
@@ -212,7 +228,8 @@ namespace backend.api.services.helper.FootballPlayer {
         /// <summary>
         /// Returns a ranked list of player suggestions for the provided search term.
         /// </summary>
-        public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersByName(string playerName, int limit = 5) {
+        public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersByName(string playerName, int limit = 5)
+        {
             int sanitizedLimit = Math.Clamp(limit, 1, 20);
             List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, int.MaxValue);
 
@@ -226,7 +243,8 @@ namespace backend.api.services.helper.FootballPlayer {
             List<PlayerSearchCandidate> filteredCandidates = await FilterCandidatesByAllowedCompetitions(localCandidates, sanitizedLimit);
 
             return filteredCandidates
-                .Select(candidate => new PlayerSearchResultModel {
+                .Select(candidate => new PlayerSearchResultModel
+                {
                     Id = candidate.Id,
                     Name = candidate.Name,
                     FullName = candidate.FullName,
@@ -236,13 +254,15 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ToList();
         }
 
-        public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersInDatabase(string playerName, int limit = 5) {
+        public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersInDatabase(string playerName, int limit = 5)
+        {
             List<PlayerSearchCandidate> candidates = await FindLocalPlayerCandidates(playerName, limit);
 
             List<PlayerSearchCandidate> filteredCandidates = await FilterCandidatesByAllowedCompetitions(candidates, limit);
 
             return filteredCandidates
-                .Select(candidate => new PlayerSearchResultModel {
+                .Select(candidate => new PlayerSearchResultModel
+                {
                     Id = candidate.Id,
                     Name = candidate.Name,
                     FullName = candidate.FullName,
@@ -252,10 +272,12 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ToList();
         }
 
-        private async Task<List<PlayerSearchCandidate>> FetchPlayerSearchCandidates(string playerName, int limit) {
+        private async Task<List<PlayerSearchCandidate>> FetchPlayerSearchCandidates(string playerName, int limit)
+        {
             string sanitizedName = playerName?.Trim() ?? string.Empty;
 
-            if (string.IsNullOrWhiteSpace(sanitizedName) || sanitizedName.Length < 3) {
+            if (string.IsNullOrWhiteSpace(sanitizedName) || sanitizedName.Length < 3)
+            {
                 throw new ArgumentException("Player name must be at least 3 characters long.");
             }
 
@@ -266,13 +288,17 @@ namespace backend.api.services.helper.FootballPlayer {
             return candidates;
         }
 
-        private async Task<List<PlayerSearchCandidate>> TryFetchCandidates(string url, string searchTerm) {
-            try {
+        private async Task<List<PlayerSearchCandidate>> TryFetchCandidates(string url, string searchTerm)
+        {
+            try
+            {
                 HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
                 HttpResponseMessage response = await _httpClient.SendAsync(request);
 
-                if (!response.IsSuccessStatusCode) {
-                    if (response.StatusCode != HttpStatusCode.BadRequest && response.StatusCode != HttpStatusCode.NotFound) {
+                if (!response.IsSuccessStatusCode)
+                {
+                    if (response.StatusCode != HttpStatusCode.BadRequest && response.StatusCode != HttpStatusCode.NotFound)
+                    {
                         _logger.LogDebug("Search attempt {Url} returned {StatusCode}", url, response.StatusCode);
                     }
                     return new List<PlayerSearchCandidate>();
@@ -282,37 +308,50 @@ namespace backend.api.services.helper.FootballPlayer {
                 _logger.LogDebug("Search API response ({Url}): {Preview}", url, json.Substring(0, Math.Min(200, json.Length)));
 
                 return ParseCandidates(json, searchTerm);
-            } catch (JsonException ex) {
+            }
+            catch (JsonException ex)
+            {
                 _logger.LogDebug(ex, "Failed to parse search response from {Url}", url);
                 return new List<PlayerSearchCandidate>();
-            } catch (Exception ex) {
+            }
+            catch (Exception ex)
+            {
                 _logger.LogDebug(ex, "TryFetchCandidates failed for {Url}", url);
                 return new List<PlayerSearchCandidate>();
             }
         }
 
-        private static List<PlayerSearchCandidate> ParseCandidates(string json, string searchTerm) {
+        private static List<PlayerSearchCandidate> ParseCandidates(string json, string searchTerm)
+        {
             using JsonDocument doc = JsonDocument.Parse(json);
             JsonElement root = doc.RootElement;
 
             JsonElement dataArray;
-            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement dataProp) && dataProp.ValueKind == JsonValueKind.Array) {
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out JsonElement dataProp) && dataProp.ValueKind == JsonValueKind.Array)
+            {
                 dataArray = dataProp;
-            } else if (root.ValueKind == JsonValueKind.Array) {
+            }
+            else if (root.ValueKind == JsonValueKind.Array)
+            {
                 dataArray = root;
-            } else {
+            }
+            else
+            {
                 return new List<PlayerSearchCandidate>();
             }
 
-            if (dataArray.GetArrayLength() == 0) {
+            if (dataArray.GetArrayLength() == 0)
+            {
                 return new List<PlayerSearchCandidate>();
             }
 
             string searchLower = searchTerm.ToLower();
             List<PlayerSearchCandidate> candidates = new();
 
-            foreach (JsonElement player in dataArray.EnumerateArray()) {
-                if (!player.TryGetProperty("id", out JsonElement idElement) || idElement.ValueKind != JsonValueKind.Number) {
+            foreach (JsonElement player in dataArray.EnumerateArray())
+            {
+                if (!player.TryGetProperty("id", out JsonElement idElement) || idElement.ValueKind != JsonValueKind.Number)
+                {
                     continue;
                 }
 
@@ -333,7 +372,8 @@ namespace backend.api.services.helper.FootballPlayer {
                 int score = CalculateMatchScore(nameLower, fullNameLower, searchLower);
                 int tieBreaker = CalculateTieBreaker(nameLower, fullNameLower, searchLower);
 
-                candidates.Add(new PlayerSearchCandidate {
+                candidates.Add(new PlayerSearchCandidate
+                {
                     Id = candidateId,
                     Name = string.IsNullOrWhiteSpace(rawName) ? (string.IsNullOrWhiteSpace(rawFullName) ? "Unknown" : rawFullName) : rawName,
                     FullName = string.IsNullOrWhiteSpace(rawFullName) ? null : rawFullName,
@@ -350,14 +390,16 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ToList();
         }
 
-        private async Task<List<PlayerSearchCandidate>> FindLocalPlayerCandidates(string playerName, int limit) {
+        private async Task<List<PlayerSearchCandidate>> FindLocalPlayerCandidates(string playerName, int limit)
+        {
             if (_dbContext == null)
             {
                 return new List<PlayerSearchCandidate>();
             }
 
             string sanitizedName = playerName?.Trim() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(sanitizedName)) {
+            if (string.IsNullOrWhiteSpace(sanitizedName))
+            {
                 return new List<PlayerSearchCandidate>();
             }
 
@@ -387,7 +429,8 @@ namespace backend.api.services.helper.FootballPlayer {
                 return new List<PlayerSearchCandidate>();
             }
 
-            if (matches.Count == 0) {
+            if (matches.Count == 0)
+            {
                 return new List<PlayerSearchCandidate>();
             }
 
@@ -398,7 +441,8 @@ namespace backend.api.services.helper.FootballPlayer {
             await ResolveCompetitionLeagueIds(matches);
 
             var rankedCandidates = matches
-                .Select(p => {
+                .Select(p =>
+                {
                     string nameLower = (p.Name ?? string.Empty).ToLowerInvariant();
                     string fullNameLower = (p.FullName ?? string.Empty).ToLowerInvariant();
                     bool containsSearch = nameLower.Contains(searchLower) || fullNameLower.Contains(searchLower);
@@ -408,7 +452,8 @@ namespace backend.api.services.helper.FootballPlayer {
                         return null;
                     }
 
-                    PlayerSearchCandidate candidate = new PlayerSearchCandidate {
+                    PlayerSearchCandidate candidate = new PlayerSearchCandidate
+                    {
                         Id = p.Id,
                         Name = p.Name ?? string.Empty,
                         FullName = string.IsNullOrWhiteSpace(p.FullName) ? null : p.FullName,
@@ -496,14 +541,15 @@ namespace backend.api.services.helper.FootballPlayer {
                         await _dbContext.PlayerCompetitions.AddRangeAsync(player.Competitions);
                         await _dbContext.SaveChangesAsync();
 
-                        // Also update the player's LeagueId if set
-                        if (player.LeagueId.HasValue && player.LeagueId.Value > 0)
+
+                        PlayerModel Player = await _dbContext.Players.Where(p => p.Id == player.Id).FirstAsync();
+
+                        if (Player != null)
                         {
-                            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
-                                $"UPDATE \"Players\" SET \"LeagueId\" = {player.LeagueId} WHERE \"Id\" = {player.Id}");
+                            Player.LeagueId = player.LeagueId;
+                            await _dbContext.SaveChangesAsync();
                         }
 
-                        _logger.LogDebug("Saved {CompetitionCount} competitions for player {PlayerId}", player.Competitions.Count, player.Id);
                     }
                 }
                 catch (Exception ex)
@@ -526,12 +572,9 @@ namespace backend.api.services.helper.FootballPlayer {
             {
                 if (player.Competitions != null)
                 {
-                    foreach (var competition in player.Competitions)
+                    foreach (PlayerCompetitionParticipation competition in player.Competitions)
                     {
-                        if (!competition.LeagueId.HasValue && !string.IsNullOrWhiteSpace(competition.LeagueName))
-                        {
-                            leagueNamesToResolve.Add(competition.LeagueName);
-                        }
+                        leagueNamesToResolve.Add(competition.LeagueName);
                     }
                 }
             }
@@ -561,25 +604,26 @@ namespace backend.api.services.helper.FootballPlayer {
             {
                 if (player.Competitions != null)
                 {
-                    foreach (var competition in player.Competitions)
+                    foreach (PlayerCompetitionParticipation competition in player.Competitions)
                     {
-                        if (!competition.LeagueId.HasValue && !string.IsNullOrWhiteSpace(competition.LeagueName))
+
+                        if (leagueNameToId.TryGetValue(competition.LeagueName, out int leagueId))
                         {
-                            if (leagueNameToId.TryGetValue(competition.LeagueName, out int leagueId))
-                            {
-                                competition.LeagueId = leagueId;
-                            }
+                            competition.LeagueId = leagueId;
                         }
+
                     }
                 }
             }
         }
 
-        private async Task<PlayerModel> EnsurePlayerDataAsync(int playerId, PlayerDataRequirements requirements) {
+        private async Task<PlayerModel> EnsurePlayerDataAsync(int playerId, PlayerDataRequirements requirements)
+        {
             PlayerModel? player = await GetCachedPlayerAsync(playerId);
             PlayerDataRequirements missing = DetermineMissingRequirements(player, requirements);
 
-            if (player != null && missing == PlayerDataRequirements.None) {
+            if (player != null && missing == PlayerDataRequirements.None)
+            {
                 _logger.LogDebug("Cache hit for player {PlayerId}; all requirements {Requirements} satisfied.", playerId, requirements);
                 return player;
             }
@@ -592,35 +636,40 @@ namespace backend.api.services.helper.FootballPlayer {
 
             bool updated = false;
 
-            if (needsProfileRefresh) {
+            if (needsProfileRefresh)
+            {
                 _logger.LogDebug("Cache miss for player {PlayerId}. Missing flags: {Missing}", playerId, missing);
                 player = await FetchPlayerProfileFromApiAsync(playerId);
                 missing = DetermineMissingRequirements(player, requirements);
                 updated = true;
             }
 
-            if (player == null) {
+            if (player == null)
+            {
                 throw new Exception($"Unable to load player {playerId} from API or cache.");
             }
 
-            if (missing.HasFlag(PlayerDataRequirements.ClubLogo)) {
+            if (missing.HasFlag(PlayerDataRequirements.ClubLogo))
+            {
                 await _clubService.EnsureClubDetailsAsync(player);
                 missing = DetermineMissingRequirements(player, requirements);
                 updated = true;
             }
 
-            if (missing.HasFlag(PlayerDataRequirements.LeagueInfo)) {
+            if (missing.HasFlag(PlayerDataRequirements.LeagueInfo))
+            {
                 await _leagueService.EnsureLeagueInfoAsync(player);
-                missing = DetermineMissingRequirements(player, requirements);
                 updated = true;
             }
 
             bool replaceCollections = initialMissing.HasFlag(PlayerDataRequirements.BasicProfile) ||
                                       initialMissing.HasFlag(PlayerDataRequirements.Transfers);
 
-            if (_playerCache != null && updated) {
+            if (_playerCache != null && updated)
+            {
                 await _playerCache.UpsertPlayerAsync(player, replaceCollections);
-                if (replaceCollections) {
+                if (replaceCollections)
+                {
                     player = await GetCachedPlayerAsync(playerId) ?? player;
                 }
                 _logger.LogDebug("Persisted player {PlayerId} to cache (replaceCollections={Replace})", playerId, replaceCollections);
@@ -629,30 +678,37 @@ namespace backend.api.services.helper.FootballPlayer {
             return player;
         }
 
-        private async Task<PlayerModel?> GetCachedPlayerAsync(int playerId) {
-            if (_playerCache == null) {
+        private async Task<PlayerModel?> GetCachedPlayerAsync(int playerId)
+        {
+            if (_playerCache == null)
+            {
                 return null;
             }
 
             return await _playerCache.GetCachedPlayerAsync(playerId);
         }
 
-        private PlayerDataRequirements DetermineMissingRequirements(PlayerModel? player, PlayerDataRequirements desired) {
+        private PlayerDataRequirements DetermineMissingRequirements(PlayerModel? player, PlayerDataRequirements desired)
+        {
             PlayerDataRequirements missing = PlayerDataRequirements.None;
 
-            if (desired.HasFlag(PlayerDataRequirements.BasicProfile) && !HasBasicProfile(player)) {
+            if (desired.HasFlag(PlayerDataRequirements.BasicProfile) && !HasBasicProfile(player))
+            {
                 missing |= PlayerDataRequirements.BasicProfile;
             }
 
-            if (desired.HasFlag(PlayerDataRequirements.ClubLogo) && !HasClubLogo(player)) {
+            if (desired.HasFlag(PlayerDataRequirements.ClubLogo) && !HasClubLogo(player))
+            {
                 missing |= PlayerDataRequirements.ClubLogo;
             }
 
-            if (desired.HasFlag(PlayerDataRequirements.LeagueInfo) && !HasLeagueInfo(player)) {
+            if (desired.HasFlag(PlayerDataRequirements.LeagueInfo) && !HasLeagueInfo(player))
+            {
                 missing |= PlayerDataRequirements.LeagueInfo;
             }
 
-            if (desired.HasFlag(PlayerDataRequirements.Transfers) && !HasTransferData(player)) {
+            if (desired.HasFlag(PlayerDataRequirements.Transfers) && !HasTransferData(player))
+            {
                 missing |= PlayerDataRequirements.Transfers;
             }
 
@@ -690,19 +746,22 @@ namespace backend.api.services.helper.FootballPlayer {
             return !trimmed.Equals("unknown", StringComparison.OrdinalIgnoreCase);
         }
 
-        private async Task<PlayerModel> FetchPlayerProfileFromApiAsync(int playerId) {
+        private async Task<PlayerModel> FetchPlayerProfileFromApiAsync(int playerId)
+        {
             string url = $"https://{_url}/players/{playerId}";
             HttpRequestMessage request = _apiService.SetRequestMessageHeader(HttpMethod.Get, url);
             HttpResponseMessage response = await _httpClient.SendAsync(request);
 
-            if (!response.IsSuccessStatusCode) {
+            if (!response.IsSuccessStatusCode)
+            {
                 throw new Exception($"Error fetching player data. Status: {response.StatusCode}");
             }
 
             string json = await response.Content.ReadAsStringAsync();
             FootballPlayerAPIModel[]? apiResponse = JsonSerializer.Deserialize<FootballPlayerAPIModel[]>(json);
 
-            if (apiResponse == null || apiResponse.Length == 0) {
+            if (apiResponse == null || apiResponse.Length == 0)
+            {
                 throw new Exception("No player data found");
             }
 
@@ -710,11 +769,13 @@ namespace backend.api.services.helper.FootballPlayer {
             return await mapper.MapToPlayerModel(apiResponse[0]);
         }
 
-        private async Task<TransferHistoryResponseModel> BuildTransferHistoryResponse(PlayerModel player) {
+        private async Task<TransferHistoryResponseModel> BuildTransferHistoryResponse(PlayerModel player)
+        {
             List<TransferModel> transfers = player.Transfers ?? new List<TransferModel>();
             List<TransferModel> validTransfers = FilterValidTransfers(transfers);
 
-            TransferHistoryResponseModel transferHistory = new TransferHistoryResponseModel {
+            TransferHistoryResponseModel transferHistory = new TransferHistoryResponseModel
+            {
                 PlayerId = player.Id,
                 PlayerName = player.Name,
                 Transfers = new List<TransferWithClubLogosModel>()
@@ -722,7 +783,8 @@ namespace backend.api.services.helper.FootballPlayer {
 
             // Batch fetch all unique clubs needed for transfers
             HashSet<string> uniqueClubNames = new HashSet<string>();
-            foreach (TransferModel transfer in validTransfers) {
+            foreach (TransferModel transfer in validTransfers)
+            {
                 uniqueClubNames.Add(transfer.From);
                 uniqueClubNames.Add(transfer.To);
             }
@@ -730,7 +792,8 @@ namespace backend.api.services.helper.FootballPlayer {
             Dictionary<string, ClubModel> clubCache = await BatchFetchClubs(uniqueClubNames);
 
             // Now enrich transfers using the cached club data
-            foreach (TransferModel transfer in validTransfers) {
+            foreach (TransferModel transfer in validTransfers)
+            {
                 TransferWithClubLogosModel enrichedTransfer = EnrichTransferWithClubLogos(transfer, clubCache);
                 transferHistory.Transfers.Add(enrichedTransfer);
             }
@@ -738,11 +801,13 @@ namespace backend.api.services.helper.FootballPlayer {
             return transferHistory;
         }
 
-        private async Task<Dictionary<string, ClubModel>> BatchFetchClubs(IEnumerable<string> clubNames) {
+        private async Task<Dictionary<string, ClubModel>> BatchFetchClubs(IEnumerable<string> clubNames)
+        {
             return await _clubService.BatchGetClubsByNames(clubNames);
         }
 
-        private List<TransferModel> FilterValidTransfers(IEnumerable<TransferModel> transfers) {
+        private List<TransferModel> FilterValidTransfers(IEnumerable<TransferModel> transfers)
+        {
             return transfers
                 .Where(t => _helper.IsValidClub(t.To) && _helper.IsValidClub(t.From))
                 .OrderBy(t => t.Season)
@@ -750,8 +815,10 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ToList();
         }
 
-        private TransferWithClubLogosModel EnrichTransferWithClubLogos(TransferModel transfer, Dictionary<string, ClubModel> clubCache) {
-            TransferWithClubLogosModel enrichedTransfer = new TransferWithClubLogosModel {
+        private TransferWithClubLogosModel EnrichTransferWithClubLogos(TransferModel transfer, Dictionary<string, ClubModel> clubCache)
+        {
+            TransferWithClubLogosModel enrichedTransfer = new TransferWithClubLogosModel
+            {
                 Season = transfer.Season,
                 TransferDate = transfer.TransferDate,
                 Type = transfer.Type,
@@ -761,12 +828,14 @@ namespace backend.api.services.helper.FootballPlayer {
                 ToClub = new ClubDetailsModel { Name = transfer.To }
             };
 
-            if (clubCache.TryGetValue(transfer.From, out ClubModel? fromClubInfo)) {
+            if (clubCache.TryGetValue(transfer.From, out ClubModel? fromClubInfo))
+            {
                 enrichedTransfer.FromClub.Logo = fromClubInfo.clubLogo;
                 enrichedTransfer.FromClub.Id = fromClubInfo.clubID;
             }
 
-            if (clubCache.TryGetValue(transfer.To, out ClubModel? toClubInfo)) {
+            if (clubCache.TryGetValue(transfer.To, out ClubModel? toClubInfo))
+            {
                 enrichedTransfer.ToClub.Logo = toClubInfo.clubLogo;
                 enrichedTransfer.ToClub.Id = toClubInfo.clubID;
             }
@@ -774,13 +843,17 @@ namespace backend.api.services.helper.FootballPlayer {
             return enrichedTransfer;
         }
 
-        private async Task CacheSearchCandidatesAsync(IEnumerable<PlayerSearchCandidate> candidates) {
-            if (_playerCache == null) {
+        private async Task CacheSearchCandidatesAsync(IEnumerable<PlayerSearchCandidate> candidates)
+        {
+            if (_playerCache == null)
+            {
                 return;
             }
 
-            foreach (PlayerSearchCandidate candidate in candidates) {
-                PlayerModel stub = new PlayerModel {
+            foreach (PlayerSearchCandidate candidate in candidates)
+            {
+                PlayerModel stub = new PlayerModel
+                {
                     Id = candidate.Id,
                     Name = candidate.Name,
                     FullName = string.IsNullOrWhiteSpace(candidate.FullName) ? candidate.Name : candidate.FullName!,
@@ -863,7 +936,8 @@ namespace backend.api.services.helper.FootballPlayer {
         }
 
         [Flags]
-        private enum PlayerDataRequirements {
+        private enum PlayerDataRequirements
+        {
             None = 0,
             BasicProfile = 1,
             ClubLogo = 2,
@@ -871,52 +945,66 @@ namespace backend.api.services.helper.FootballPlayer {
             Transfers = 8
         }
 
-        private sealed class PlayerSearchCandidate {
+        private sealed class PlayerSearchCandidate
+        {
             public int Id { get; init; }
             public string Name { get; init; } = string.Empty;
             public string? FullName { get; init; }
             public string? LogoUrl { get; init; }
             public int Score { get; init; }
             public int TieBreaker { get; init; }
-
-            public string DisplayName => string.IsNullOrWhiteSpace(FullName) ? Name : FullName!;
         }
 
-        private static int CalculateMatchScore(string name, string fullName, string searchTerm) {
+        private static int CalculateMatchScore(string name, string fullName, string searchTerm)
+        {
             int score = 0;
             bool hasName = !string.IsNullOrEmpty(name);
             bool hasFullName = !string.IsNullOrEmpty(fullName);
 
-            if (hasName && name == searchTerm) {
+            if (hasName && name == searchTerm)
+            {
                 score += 1000;
             }
 
-            if (hasFullName && fullName == searchTerm) {
+            if (hasFullName && fullName == searchTerm)
+            {
                 score += 900;
             }
 
-            if (hasFullName) {
+            if (hasFullName)
+            {
                 string[] parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-                if (parts.Any(part => part == searchTerm)) {
+                if (parts.Any(part => part == searchTerm))
+                {
                     score += 500;
-                } else if (parts.Any(part => part.StartsWith(searchTerm, StringComparison.Ordinal))) {
+                }
+                else if (parts.Any(part => part.StartsWith(searchTerm, StringComparison.Ordinal)))
+                {
                     score += 350;
                 }
             }
 
-            if (hasName) {
-                if (name.StartsWith(searchTerm, StringComparison.Ordinal)) {
+            if (hasName)
+            {
+                if (name.StartsWith(searchTerm, StringComparison.Ordinal))
+                {
                     score += 300;
-                } else if (name.Contains(searchTerm, StringComparison.Ordinal)) {
+                }
+                else if (name.Contains(searchTerm, StringComparison.Ordinal))
+                {
                     score += 150;
                 }
             }
 
-            if (hasFullName) {
-                if (fullName.StartsWith(searchTerm, StringComparison.Ordinal)) {
+            if (hasFullName)
+            {
+                if (fullName.StartsWith(searchTerm, StringComparison.Ordinal))
+                {
                     score += 200;
-                } else if (fullName.Contains(searchTerm, StringComparison.Ordinal)) {
+                }
+                else if (fullName.Contains(searchTerm, StringComparison.Ordinal))
+                {
                     score += 100;
                 }
             }
@@ -924,15 +1012,19 @@ namespace backend.api.services.helper.FootballPlayer {
             return score;
         }
 
-        private static int CalculateTieBreaker(string name, string fullName, string searchTerm) {
+        private static int CalculateTieBreaker(string name, string fullName, string searchTerm)
+        {
             int tieBreaker = 0;
 
-            if (!string.IsNullOrEmpty(name)) {
-                if (name.StartsWith(searchTerm, StringComparison.Ordinal)) {
+            if (!string.IsNullOrEmpty(name))
+            {
+                if (name.StartsWith(searchTerm, StringComparison.Ordinal))
+                {
                     tieBreaker += 30;
                 }
 
-                if (name.Contains(searchTerm, StringComparison.Ordinal)) {
+                if (name.Contains(searchTerm, StringComparison.Ordinal))
+                {
                     tieBreaker += 20;
                 }
 
@@ -940,12 +1032,15 @@ namespace backend.api.services.helper.FootballPlayer {
                 tieBreaker -= Math.Abs(condensedLength - searchTerm.Length);
             }
 
-            if (!string.IsNullOrEmpty(fullName)) {
-                if (fullName.StartsWith(searchTerm, StringComparison.Ordinal)) {
+            if (!string.IsNullOrEmpty(fullName))
+            {
+                if (fullName.StartsWith(searchTerm, StringComparison.Ordinal))
+                {
                     tieBreaker += 10;
                 }
 
-                if (fullName.Contains(searchTerm, StringComparison.Ordinal)) {
+                if (fullName.Contains(searchTerm, StringComparison.Ordinal))
+                {
                     tieBreaker += 5;
                 }
             }
@@ -972,7 +1067,7 @@ namespace backend.api.services.helper.FootballPlayer {
                         continue;
                     }
 
-                    if (competition.LeagueId.HasValue && AllowedCompetitionIds.Contains(competition.LeagueId.Value))
+                    if (AllowedCompetitionIds.Contains(competition.LeagueId))
                     {
                         return true;
                     }

@@ -93,8 +93,8 @@ namespace backend.api.services
                     p.Age > 0 &&
                     !string.IsNullOrWhiteSpace(p.Height) &&
                     // Player must be in an allowed competition
-                    (p.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
+                    (p.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
+                     p.Competitions.Any(c => FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId))))
                 .CountAsync();
 
             if (totalPlayers == 0)
@@ -121,8 +121,8 @@ namespace backend.api.services
                     p.Age > 0 &&
                     !string.IsNullOrWhiteSpace(p.Height) &&
                     // Player must be in an allowed competition
-                    (p.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions.Any(c => c.LeagueId.HasValue && helper.FootballPlayer.FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
+                    (p.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
+                     p.Competitions.Any(c => FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId))))
                 .OrderBy(p => p.Id) // Consistent ordering
                 .Skip(selectedIndex)
                 .Take(1)
@@ -144,7 +144,7 @@ namespace backend.api.services
 
             // Ensure correct player has complete data
             correctPlayer = await _playerService.GetPlayerStatistics(correctPlayer.Id);
-            
+
             _logger.LogInformation($"Correct player is: {correctPlayer.Name} ({correctPlayer.Id})");
 
             // Ensure guessed player has complete data by fetching from API/cache
@@ -190,7 +190,7 @@ namespace backend.api.services
                     GuessedHeight = ParseHeight(guessedPlayer.Height)
                 }
             };
-            
+
             return response;
         }
 
