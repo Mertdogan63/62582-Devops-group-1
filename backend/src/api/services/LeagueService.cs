@@ -284,7 +284,7 @@ namespace backend.api.services.helper.League
                     .Select(c => new PlayerCompetitionParticipation
                     {
                         LeagueName = c.League?.Trim() ?? string.Empty,
-                        LeagueId = leagueIdsByName.Where(libn => libn.leagueName == c.League).Select(libn => libn.leagueID).First(),
+                        LeagueId = leagueIdsByName.Where(libn => libn.leagueName == c.League).Select(libn => libn.leagueID).FirstOrDefault(),
                         Type = c.Type ?? string.Empty,
                         Club = c.Club ?? string.Empty,
                         Season = c.Season ?? string.Empty
@@ -380,9 +380,22 @@ namespace backend.api.services.helper.League
             return result;
         }
 
+        // Extract league names from competitions and evaluate to a list for EF translation
+        List<string> leagueNames = competitions
+            .Where(c => !string.IsNullOrWhiteSpace(c.League))
+            .Select(c => c.League!)
+            .Distinct()
+            .ToList();
+
+        if (!leagueNames.Any())
+        {
+            return result;
+        }
+
+        // Query database for leagues matching the names
         List<LeagueModel> leagues = await _dbContext.Leagues
             .AsNoTracking()
-            .Where(l => competitions.Where(c => c.League == l.leagueName).First().League == l.leagueName)
+            .Where(l => leagueNames.Contains(l.leagueName))
             .Select(l => new LeagueModel()
             {
                 leagueName = l.leagueName,

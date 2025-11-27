@@ -189,7 +189,6 @@ namespace backend.api.services.helper.FootballPlayer {
         public async Task<PlayerModel> SearchPlayerByName(string playerName) {
             List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, int.MaxValue);
             List<PlayerSearchCandidate> filteredLocal = await FilterCandidatesByAllowedCompetitions(localCandidates, 5);
-            _logger.LogInformation("SearchPlayerByName '{PlayerName}': local matches={LocalCandidatesCount}, allowed after filter={FilteredLocalCount}", playerName, localCandidates.Count, filteredLocal.Count);
 
             foreach (PlayerSearchCandidate candidate in filteredLocal.Take(5)) {
                 try {
@@ -216,19 +215,15 @@ namespace backend.api.services.helper.FootballPlayer {
         public async Task<IEnumerable<PlayerSearchResultModel>> SearchPlayersByName(string playerName, int limit = 5) {
             int sanitizedLimit = Math.Clamp(limit, 1, 20);
             List<PlayerSearchCandidate> localCandidates = await FindLocalPlayerCandidates(playerName, int.MaxValue);
-            /*_logger.LogInformation("SearchPlayersByName '{PlayerName}': found {LocalCandidatesCount} local matches after allowed-competition filter (requested limit {SanitizedLimit})", playerName, localCandidates.Count, sanitizedLimit);
-            foreach (PlayerSearchCandidate candidate in localCandidates) {
-                _logger.LogInformation("Local candidate {CandidateId}: {CandidateName} (score={CandidateScore}, tieBreaker={CandidateTieBreaker})", candidate.Id, candidate.Name, candidate.Score, candidate.TieBreaker);
-            }*/
 
             if (localCandidates.Count == 0)
             {
+                _logger.LogInformation("SearchPlayersByName '{PlayerName}': no local matches, fetching from API", playerName);
                 localCandidates = await FetchPlayerSearchCandidates(playerName, sanitizedLimit);
-                //_logger.LogInformation("SearchPlayersByName '{PlayerName}': fetched {LocalCandidatesCount} API candidates (no local matches)", playerName, localCandidates.Count);
+                _logger.LogInformation("SearchPlayersByName '{PlayerName}': fetched {CandidateCount} API candidates", playerName, localCandidates.Count);
             }
 
             List<PlayerSearchCandidate> filteredCandidates = await FilterCandidatesByAllowedCompetitions(localCandidates, sanitizedLimit);
-            //_logger.LogInformation("SearchPlayersByName '{PlayerName}': {FilteredCandidatesCount} candidates after allowed competition filter (returning up to {SanitizedLimit})", playerName, filteredCandidates.Count, sanitizedLimit);
 
             return filteredCandidates
                 .Select(candidate => new PlayerSearchResultModel {
@@ -396,9 +391,11 @@ namespace backend.api.services.helper.FootballPlayer {
                 return new List<PlayerSearchCandidate>();
             }
 
-            // Note: We only use competition data that's already in the database for filtering.
-            // Fetching player statistics during search would cause rate limit issues.
-            // Players without competition data will be filtered out by IsPlayerInAllowedCompetition.
+            // Fetch competition data for players that don't have it yet
+            await EnsureCompetitionsForCandidates(matches);
+
+            // Resolve missing LeagueIds for competitions before filtering
+            await ResolveCompetitionLeagueIds(matches);
 
             var rankedCandidates = matches
                 .Select(p => {
@@ -429,7 +426,11 @@ namespace backend.api.services.helper.FootballPlayer {
                 .ThenBy(c => c.Candidate.Id)
                 .ToList();
 
-
+            _logger.LogInformation("FindLocalPlayerCandidates '{PlayerName}': found {CandidateCount} candidates before filtering (requested limit {Limit})", playerName, rankedCandidates.Count, limit);
+            foreach (var entry in rankedCandidates)
+            {
+                _logger.LogInformation("  Candidate {Id}: {Name} (score={Score}, tieBreaker={TieBreaker})", entry.Candidate.Id, entry.Candidate.Name, entry.Candidate.Score, entry.Candidate.TieBreaker);
+            }
 
             List<PlayerSearchCandidate> filteredCandidates = new();
 
@@ -441,13 +442,137 @@ namespace backend.api.services.helper.FootballPlayer {
                 }
 
                 PlayerModel player = entry.Player;
-                if (IsPlayerInAllowedCompetition(player))
+                bool isAllowed = IsPlayerInAllowedCompetition(player);
+                _logger.LogDebug("  Checking {Id}: {Name} - allowed={IsAllowed}", entry.Candidate.Id, entry.Candidate.Name, isAllowed);
+                if (isAllowed)
                 {
                     filteredCandidates.Add(entry.Candidate);
                 }
             }
 
+            _logger.LogInformation("FindLocalPlayerCandidates '{PlayerName}': {FilteredCount} candidates after filtering (returning up to {Limit})", playerName, filteredCandidates.Count, limit);
+            foreach (var candidate in filteredCandidates)
+            {
+                _logger.LogInformation("  Filtered candidate {Id}: {Name} (score={Score})", candidate.Id, candidate.Name, candidate.Score);
+            }
+
             return filteredCandidates;
+        }
+
+        private async Task EnsureCompetitionsForCandidates(List<PlayerModel> players)
+        {
+            if (_dbContext == null)
+            {
+                return;
+            }
+
+            List<PlayerModel> playersNeedingCompetitions = players
+                .Where(p => p.Competitions == null || p.Competitions.Count == 0)
+                .ToList();
+
+            if (playersNeedingCompetitions.Count == 0)
+            {
+                return;
+            }
+
+            _logger.LogInformation("Fetching competition data for {Count} players without competitions", playersNeedingCompetitions.Count);
+
+            foreach (PlayerModel player in playersNeedingCompetitions)
+            {
+                try
+                {
+                    await _leagueService.EnsureLeagueInfoAsync(player);
+
+                    // Add only the new competitions to the database, not the entire player
+                    if (player.Competitions != null && player.Competitions.Count > 0)
+                    {
+                        // Set the PlayerId for each competition
+                        foreach (var competition in player.Competitions)
+                        {
+                            competition.PlayerId = player.Id;
+                        }
+
+                        // Add competitions directly to the PlayerCompetitions table
+                        await _dbContext.PlayerCompetitions.AddRangeAsync(player.Competitions);
+                        await _dbContext.SaveChangesAsync();
+
+                        // Also update the player's LeagueId if set
+                        if (player.LeagueId.HasValue && player.LeagueId.Value > 0)
+                        {
+                            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                                $"UPDATE \"Players\" SET \"LeagueId\" = {player.LeagueId} WHERE \"Id\" = {player.Id}");
+                        }
+
+                        _logger.LogDebug("Saved {CompetitionCount} competitions for player {PlayerId}", player.Competitions.Count, player.Id);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to fetch competitions for player {PlayerId}", player.Id);
+                }
+            }
+        }
+
+        private async Task ResolveCompetitionLeagueIds(List<PlayerModel> players)
+        {
+            if (_dbContext == null)
+            {
+                return;
+            }
+
+            // Collect all unique league names from competitions that have null LeagueId
+            HashSet<string> leagueNamesToResolve = new();
+            foreach (PlayerModel player in players)
+            {
+                if (player.Competitions != null)
+                {
+                    foreach (var competition in player.Competitions)
+                    {
+                        if (!competition.LeagueId.HasValue && !string.IsNullOrWhiteSpace(competition.LeagueName))
+                        {
+                            leagueNamesToResolve.Add(competition.LeagueName);
+                        }
+                    }
+                }
+            }
+
+            if (leagueNamesToResolve.Count == 0)
+            {
+                return;
+            }
+
+            // Query database for league IDs
+            Dictionary<string, int> leagueNameToId;
+            try
+            {
+                leagueNameToId = await _dbContext.Leagues
+                    .AsNoTracking()
+                    .Where(l => leagueNamesToResolve.Contains(l.leagueName))
+                    .ToDictionaryAsync(l => l.leagueName, l => l.leagueID);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to resolve league IDs for competition filtering");
+                return;
+            }
+
+            // Update competitions with resolved LeagueIds
+            foreach (PlayerModel player in players)
+            {
+                if (player.Competitions != null)
+                {
+                    foreach (var competition in player.Competitions)
+                    {
+                        if (!competition.LeagueId.HasValue && !string.IsNullOrWhiteSpace(competition.LeagueName))
+                        {
+                            if (leagueNameToId.TryGetValue(competition.LeagueName, out int leagueId))
+                            {
+                                competition.LeagueId = leagueId;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         private async Task<PlayerModel> EnsurePlayerDataAsync(int playerId, PlayerDataRequirements requirements) {
