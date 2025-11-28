@@ -103,7 +103,7 @@ namespace backend.api.services
 
                 if (totalPlayers == 0)
                 {
-                    _logger.LogWarning("No eligible players found for Footdle");
+                    _logger.LogWarning("No eligible players found for Footdle - database may be empty or missing required data");
                     return null;
                 }
 
@@ -139,7 +139,7 @@ namespace backend.api.services
 
                 if (!hasCompetitionData)
                 {
-                    _logger.LogInformation("Player {PlayerName} (ID: {PlayerId}) missing competition data, fetching from API",
+                    _logger.LogInformation("Fetching competition data for player {PlayerName} (ID: {PlayerId})",
                         dailyPlayer.Name, dailyPlayer.Id);
 
                     try
@@ -158,13 +158,10 @@ namespace backend.api.services
 
                         if (dailyPlayer == null)
                         {
-                            _logger.LogWarning("Failed to reload player {PlayerId} after fetching competition data", dailyPlayer!.Id);
+                            _logger.LogWarning("Failed to reload player after fetching competition data");
                             retryOffset++;
                             continue;
                         }
-
-                        _logger.LogInformation("Fetched competition data for player {PlayerName} (ID: {PlayerId}), found {Count} competitions",
-                            dailyPlayer.Name, dailyPlayer.Id, dailyPlayer.Competitions?.Count ?? 0);
                     }
                     catch (Exception ex)
                     {
@@ -181,14 +178,14 @@ namespace backend.api.services
                 {
                     if (retryOffset > 0)
                     {
-                        _logger.LogInformation("Found valid daily player after {Retries} retries: {PlayerName} (ID: {PlayerId})",
-                            retryOffset, dailyPlayer.Name, dailyPlayer.Id);
+                        _logger.LogInformation("Found valid daily player {PlayerName} (ID: {PlayerId}) after {Retries} retries",
+                            dailyPlayer.Name, dailyPlayer.Id, retryOffset);
                     }
                     return dailyPlayer;
                 }
 
                 // Player doesn't play in allowed competitions, try next seed
-                _logger.LogWarning("Player {PlayerName} (ID: {PlayerId}) doesn't play in allowed competitions, retrying with next seed (attempt {Attempt}/{MaxRetries})",
+                _logger.LogDebug("Player {PlayerName} (ID: {PlayerId}) not in allowed competitions, retrying (attempt {Attempt}/{MaxRetries})",
                     dailyPlayer.Name, dailyPlayer.Id, retryOffset + 1, maxRetries);
                 retryOffset++;
             }
