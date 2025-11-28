@@ -35,3 +35,5 @@ settings.local*
 /TestResults/
 
 /.idea/
+
+backend.sln.DotSettings.user
