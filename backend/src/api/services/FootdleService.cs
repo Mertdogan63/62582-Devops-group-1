@@ -139,13 +139,14 @@ namespace backend.api.services
 
                 if (!hasCompetitionData)
                 {
+                    int playerId = dailyPlayer.Id;
                     _logger.LogInformation("Fetching competition data for player {PlayerName} (ID: {PlayerId})",
-                        dailyPlayer.Name, dailyPlayer.Id);
+                        dailyPlayer.Name, playerId);
 
                     try
                     {
                         // Fetch competition data from external API using existing service method
-                        await _playerService.GetPlayerStatistics(dailyPlayer.Id);
+                        await _playerService.GetPlayerStatistics(playerId);
 
                         // Reload player from database to get the newly populated competition data
                         dailyPlayer = await _dbContext.Players
@@ -154,7 +155,7 @@ namespace backend.api.services
                             .Include(p => p.Transfers)
                             .Include(p => p.Competitions)
                             .AsSplitQuery()
-                            .FirstOrDefaultAsync(p => p.Id == dailyPlayer.Id);
+                            .FirstOrDefaultAsync(p => p.Id == playerId);
 
                         if (dailyPlayer == null)
                         {
@@ -165,7 +166,7 @@ namespace backend.api.services
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogWarning(ex, "Failed to fetch competition data for player {PlayerId}, trying next player", dailyPlayer.Id);
+                        _logger.LogWarning(ex, "Failed to fetch competition data for player {PlayerId}, trying next player", playerId);
                         retryOffset++;
                         continue;
                     }
