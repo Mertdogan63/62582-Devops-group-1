@@ -33,3 +33,5 @@ backend/HTTPS-SETUP.md
 settings.local*
 
 /TestResults/
+
+/.idea/
