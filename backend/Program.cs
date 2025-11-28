@@ -7,6 +7,7 @@ using Backend.Api.Logging;
 using DotNetEnv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Npgsql;
 using Serilog;
 using Serilog.Events;
@@ -175,8 +176,64 @@ if (!disablePopulationOnStartup)
             try
             {
                 Console.WriteLine($"🔌 Attempting to connect to database (retries left: {retries})...");
-                await scopedDbContext.Database.EnsureCreatedAsync();
-                Console.WriteLine("✅ Database connection successful!");
+
+                // Check if we can connect to the database
+                if (!await scopedDbContext.Database.CanConnectAsync())
+                {
+                    throw new Exception("Cannot connect to database");
+                }
+
+                // Check if migration history table exists and has records
+                var historyRepository = scopedDbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
+                bool historyExists = await historyRepository.ExistsAsync();
+                Console.WriteLine($"📋 Migration history table exists: {historyExists}");
+
+                IEnumerable<string> appliedMigrations = Enumerable.Empty<string>();
+                if (historyExists)
+                {
+                    appliedMigrations = await scopedDbContext.Database.GetAppliedMigrationsAsync();
+                    Console.WriteLine($"📋 Number of applied migrations in history: {appliedMigrations.Count()}");
+                }
+
+                // Check if history is empty but database has tables
+                bool needsHistoryInitialization = false;
+                if (!historyExists || appliedMigrations.Count() == 0)
+                {
+                    Console.WriteLine("📋 Checking if database has existing tables...");
+                    // Migrations history doesn't exist or is empty, check if database has tables
+                    bool hasPlayers;
+                    try
+                    {
+                        hasPlayers = await scopedDbContext.Players.AnyAsync();
+                        Console.WriteLine($"📋 Database has Players table with data: {hasPlayers}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"⚠️  Could not check Players table: {ex.Message}");
+                        hasPlayers = false;
+                    }
+
+                    if (hasPlayers)
+                    {
+                        needsHistoryInitialization = true;
+                        Console.WriteLine("⚠️  Existing database detected without migration history. Initializing migration tracking...");
+                        await InitializeMigrationHistoryAsync(scopedDbContext);
+                        Console.WriteLine("✅ Migration history initialized.");
+
+                        // Verify it was created and has records
+                        historyExists = await historyRepository.ExistsAsync();
+                        appliedMigrations = await scopedDbContext.Database.GetAppliedMigrationsAsync();
+                        Console.WriteLine($"📋 Migration history table exists after initialization: {historyExists}");
+                        Console.WriteLine($"📋 Applied migrations after initialization: {appliedMigrations.Count()}");
+                    }
+                    else
+                    {
+                        Console.WriteLine("📋 Database appears to be empty, will create schema from migrations.");
+                    }
+                }
+
+                await scopedDbContext.Database.MigrateAsync();
+                Console.WriteLine("✅ Database connection successful and migrations applied!");
                 break;
             }
             catch (Exception ex)
@@ -265,13 +322,95 @@ static async Task EnsureDatabaseCreatedAsync(WebApplication app)
     {
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
         ApplicationDbContext scopedDbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        Console.WriteLine("🔌 Ensuring database schema exists...");
-        await scopedDbContext.Database.EnsureCreatedAsync();
-        Console.WriteLine("✅ Database schema verified.");
+        Console.WriteLine("🔌 Applying database migrations...");
+
+        // Check if we can connect to the database
+        if (!await scopedDbContext.Database.CanConnectAsync())
+        {
+            throw new Exception("Cannot connect to database");
+        }
+
+        // Check if migration history table exists and has records
+        var historyRepository = scopedDbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
+        bool historyExists = await historyRepository.ExistsAsync();
+
+        IEnumerable<string> appliedMigrations = Enumerable.Empty<string>();
+        if (historyExists)
+        {
+            appliedMigrations = await scopedDbContext.Database.GetAppliedMigrationsAsync();
+        }
+
+        // Check if history is empty but database has tables
+        if (!historyExists || appliedMigrations.Count() == 0)
+        {
+            // Migrations history doesn't exist or is empty, check if database has tables
+            bool hasPlayers = await scopedDbContext.Players.AnyAsync();
+
+            if (hasPlayers)
+            {
+                Console.WriteLine("⚠️  Existing database detected without migration history. Initializing migration tracking...");
+                await InitializeMigrationHistoryAsync(scopedDbContext);
+                Console.WriteLine("✅ Migration history initialized.");
+            }
+        }
+
+        await scopedDbContext.Database.MigrateAsync();
+        Console.WriteLine("✅ Database migrations applied successfully.");
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"❌ Failed to verify database schema: {ex.Message}");
+        Console.WriteLine($"❌ Failed to apply database migrations: {ex.Message}");
+        throw;
+    }
+}
+
+static async Task InitializeMigrationHistoryAsync(ApplicationDbContext dbContext)
+{
+    try
+    {
+        // Use EF Core's built-in migration history repository
+        var historyRepository = dbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
+
+        // Check if the history table exists
+        if (!await historyRepository.ExistsAsync())
+        {
+            Console.WriteLine("📋 Creating migration history table...");
+            // Get the SQL script to create the history table
+            string createScript = historyRepository.GetCreateIfNotExistsScript();
+            if (!string.IsNullOrEmpty(createScript))
+            {
+                Console.WriteLine($"📋 Executing: {createScript.Substring(0, Math.Min(100, createScript.Length))}...");
+                await dbContext.Database.ExecuteSqlRawAsync(createScript);
+                Console.WriteLine("📋 Migration history table created.");
+            }
+        }
+
+        // Insert the old migration record using EF Core's history repository
+        var historyRow = new Microsoft.EntityFrameworkCore.Migrations.HistoryRow(
+            "20251122180505_AddPlayerCompetitions",
+            "8.0.0"
+        );
+
+        Console.WriteLine($"📋 Inserting migration record for: {historyRow.MigrationId}");
+        string insertScript = historyRepository.GetInsertScript(historyRow);
+        if (!string.IsNullOrEmpty(insertScript))
+        {
+            try
+            {
+                Console.WriteLine($"📋 Executing: {insertScript.Substring(0, Math.Min(100, insertScript.Length))}...");
+                await dbContext.Database.ExecuteSqlRawAsync(insertScript);
+                Console.WriteLine("📋 Migration record inserted successfully.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"⚠️  Could not insert migration record (might already exist): {ex.Message}");
+            }
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"❌ Error in InitializeMigrationHistoryAsync: {ex.Message}");
+        Console.WriteLine($"❌ Stack trace: {ex.StackTrace}");
         throw;
     }
 }
