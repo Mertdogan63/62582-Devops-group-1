@@ -36,4 +36,4 @@ settings.local*
 
 /.idea/
 
-backend.sln.DotSettings.user
+/backend.sln.DotSettings.user
