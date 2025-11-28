@@ -1,5 +1,4 @@
 using Xunit;
-using System.Net;
 using backend.db.Models.Club;
 using backend.api.services.helper.Club;
 

@@ -1,7 +1,6 @@
 using backend.api.controllers.clubInfo;
 using backend.db.Models.Club;
 using Backend.Services.Interfaces;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Xunit;

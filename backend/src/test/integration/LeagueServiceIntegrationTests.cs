@@ -1,6 +1,4 @@
 using Xunit;
-using System.Net;
-using backend.db.Models.League;
 using backend.api.services.helper.League;
 using DevopsGroup1ProjectBackend.DTOs.League;
 

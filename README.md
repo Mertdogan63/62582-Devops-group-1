@@ -42,7 +42,9 @@ A .NET 8.0 backend service that provides comprehensive football player statistic
 
 ### Prerequisites
 - .NET 8.0 SDK
+- PostgreSQL 16 (or Docker for running PostgreSQL in a container)
 - Highlightly Football API key
+- Entity Framework Core tools (install with `dotnet tool install --global dotnet-ef`)
 
 ### Configuration
 Set up your API credentials in `appsettings.json` or environment variables:
@@ -51,6 +53,68 @@ Set up your API credentials in `appsettings.json` or environment variables:
   "API_FOOTBALL_KEY": "your-api-key-here",
   "API_URL": "football-highlights-api.p.rapidapi.com"
 }
+```
+
+> **Note:** There is a single `.env` file in the repository root. Docker Compose consumes it automatically, and `dotnet run` loads it even when executed inside the `backend/` folder, so you never need duplicate environment files.
+
+### Database Setup
+
+The application uses PostgreSQL as its database.
+
+#### Option 1: Using Docker Compose (Recommended)
+The docker-compose.yaml includes both the backend and PostgreSQL database. This containerised PostgreSQL instance is the **single source of truth** for the application data; even when you run `dotnet build/run` locally, the API connects to the same container via the published `localhost:5432` port.
+
+```bash
+# Start both PostgreSQL and API services
+docker-compose up -d
+
+# Or start just PostgreSQL
+docker-compose up -d db
+
+# Or start just the API
+docker-compose up -d api
+
+# Verify services are running
+docker-compose ps
+```
+
+#### Option 2: Using Local PostgreSQL
+Not recommended—keeping the Docker container running avoids confusing Rider/EF with multiple servers on the same port. If you really need a local install, stop it whenever you want to work against the Docker DB so port `5432` stays free.
+
+#### Database Configuration
+The `.env` file defines `dbPassword` and `dbPort`, and the backend builds its connection string dynamically from those values. When the API runs inside Docker it targets the `db` service on the internal network; when you run `dotnet run` on the host it targets `localhost:<dbPort>` (default 5432). Adjusting `dbPort` automatically updates the Compose port binding and the host-mode connection string, so every workflow keeps hitting the same Dockerised Postgres instance.
+
+```bash
+# host-mode development: run containers and then start the API locally
+docker compose up -d db     # exposes db on localhost:${dbPort:-5432}
+cd backend && dotnet run    # connects via dbPassword/dbPort from .env
+```
+
+If you need different credentials or hosts, edit `.env` (and restart the containers) so every workflow picks up the same values.
+
+Default connection settings:
+- Host: localhost
+- Port: value of `dbPort` in `.env` (defaults to 5432)
+- Database: football_db
+- Username: postgres
+- Password: (configured in `.env` file)
+
+#### Running Migrations
+After starting the database, create and apply migrations:
+
+```bash
+cd backend
+
+# Create initial migration
+dotnet ef migrations add InitialCreate
+
+# Update database
+dotnet ef database update
+```
+
+If you don't have the EF Core tools installed globally:
+```bash
+dotnet tool install --global dotnet-ef
 ```
 
 ### Running the Application
@@ -132,6 +196,9 @@ backend/
 ## Technologies Used
 - ASP.NET Core 8.0
 - C# 12
+- Entity Framework Core 8.0
+- PostgreSQL 16
+- Npgsql (PostgreSQL provider for EF Core)
 - System.Text.Json for JSON serialization
 - HttpClient for external API calls
 - Highlightly Football API

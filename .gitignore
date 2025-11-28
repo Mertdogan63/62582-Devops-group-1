@@ -28,4 +28,8 @@ backend/logs/
 
 backend/HTTPS-SETUP.md
 
+# Idea
+.idea/
+settings.local*
+
 /TestResults/

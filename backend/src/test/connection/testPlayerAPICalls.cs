@@ -2,7 +2,6 @@ using backend.api.services.helper.FootballPlayer;
 using backend.db.Models.Player;
 using backend.db.Models.TransferHistoryResponse;
 using backend.db.Models.TransferWithClubLogos;
-using Microsoft.Extensions.Configuration;
 
 public class HightlyFootballServiceTest
 {
