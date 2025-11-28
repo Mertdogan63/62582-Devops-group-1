@@ -183,15 +183,24 @@ if (!disablePopulationOnStartup)
                     throw new Exception("Cannot connect to database");
                 }
 
-                // Check if migration history table exists
+                // Check if migration history table exists and has records
                 var historyRepository = scopedDbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
                 bool historyExists = await historyRepository.ExistsAsync();
                 Console.WriteLine($"📋 Migration history table exists: {historyExists}");
 
-                if (!historyExists)
+                IEnumerable<string> appliedMigrations = Enumerable.Empty<string>();
+                if (historyExists)
+                {
+                    appliedMigrations = await scopedDbContext.Database.GetAppliedMigrationsAsync();
+                    Console.WriteLine($"📋 Number of applied migrations in history: {appliedMigrations.Count()}");
+                }
+
+                // Check if history is empty but database has tables
+                bool needsHistoryInitialization = false;
+                if (!historyExists || appliedMigrations.Count() == 0)
                 {
                     Console.WriteLine("📋 Checking if database has existing tables...");
-                    // Migrations history doesn't exist, check if database has tables
+                    // Migrations history doesn't exist or is empty, check if database has tables
                     bool hasPlayers;
                     try
                     {
@@ -206,13 +215,16 @@ if (!disablePopulationOnStartup)
 
                     if (hasPlayers)
                     {
+                        needsHistoryInitialization = true;
                         Console.WriteLine("⚠️  Existing database detected without migration history. Initializing migration tracking...");
                         await InitializeMigrationHistoryAsync(scopedDbContext);
                         Console.WriteLine("✅ Migration history initialized.");
 
-                        // Verify it was created
+                        // Verify it was created and has records
                         historyExists = await historyRepository.ExistsAsync();
+                        appliedMigrations = await scopedDbContext.Database.GetAppliedMigrationsAsync();
                         Console.WriteLine($"📋 Migration history table exists after initialization: {historyExists}");
+                        Console.WriteLine($"📋 Applied migrations after initialization: {appliedMigrations.Count()}");
                     }
                     else
                     {
@@ -318,13 +330,20 @@ static async Task EnsureDatabaseCreatedAsync(WebApplication app)
             throw new Exception("Cannot connect to database");
         }
 
-        // Check if migration history table exists
+        // Check if migration history table exists and has records
         var historyRepository = scopedDbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
         bool historyExists = await historyRepository.ExistsAsync();
 
-        if (!historyExists)
+        IEnumerable<string> appliedMigrations = Enumerable.Empty<string>();
+        if (historyExists)
         {
-            // Migrations history doesn't exist, check if database has tables
+            appliedMigrations = await scopedDbContext.Database.GetAppliedMigrationsAsync();
+        }
+
+        // Check if history is empty but database has tables
+        if (!historyExists || appliedMigrations.Count() == 0)
+        {
+            // Migrations history doesn't exist or is empty, check if database has tables
             bool hasPlayers = await scopedDbContext.Players.AnyAsync();
 
             if (hasPlayers)
