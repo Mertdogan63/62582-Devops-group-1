@@ -1,7 +1,3 @@
-using System;
-using System.Runtime.CompilerServices;
-using Microsoft.Extensions.Logging;
-
 namespace Backend.Api.Logging
 {
     public class FootballPlayerLogger

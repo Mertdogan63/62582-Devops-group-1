@@ -1,8 +1,6 @@
 using Moq;
 using Moq.Protected;
 using System.Net;
-using System.Net.Http;
-using Microsoft.Extensions.Configuration;
 using backend.api.services.helper.FootballPlayer;
 using backend.api.services.helper.Club;
 using backend.api.services.helper.League;
@@ -74,5 +72,6 @@ namespace Backend.Tests.Integration
             IConfiguration config = CreateMockConfiguration();
             return new LeagueService(httpClient, config);
         }
+
     }
 }

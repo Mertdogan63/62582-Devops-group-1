@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace backend.api.controllers.clubInfo
 {
     [ApiController]
-    [Route("api")]
+    [Route("api/clubs")]
     public class ClubInfoController : ControllerBase
     {
         private readonly IHightlyFootballService _footballService;

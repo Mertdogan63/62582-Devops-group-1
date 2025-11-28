@@ -1,5 +1,4 @@
 using backend.db.Models.Player;
-using backend.db.Models.Transfer;
 using Backend.api.mapping.player;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayer;
 using DevopsGroup1ProjectBackend.DTOs.FootballPlayerClub;
@@ -229,7 +228,7 @@ namespace Backend.Tests.Unit.DTO
             PlayerModel result = await _playerDTO.MapToPlayerModel(player);
 
             // Assert
-            Assert.Equal(string.Empty, result.Transfers[0].Fee);
+            Assert.Equal("Free", result.Transfers[0].Fee);
         }
 
         [Fact]

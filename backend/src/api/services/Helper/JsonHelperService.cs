@@ -41,7 +41,7 @@ namespace backend.api.services.helper.JsonHelper
         }
 
 
-        
+
         /// <summary>
         /// Checks if a club name is valid (not "No Club" or empty)
         /// </summary>

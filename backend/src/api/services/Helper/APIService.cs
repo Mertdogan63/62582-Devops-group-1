@@ -8,7 +8,7 @@ namespace backend.api.services.helper.api
         private readonly string _url;
 
 
-    
+
         public APIService(HttpClient httpClient, IConfiguration config)
         {
             _httpClient = httpClient;
@@ -20,7 +20,7 @@ namespace backend.api.services.helper.api
                 ?? throw new InvalidOperationException("Football API URL not found in configuration");
         }
 
-        public HttpRequestMessage SetRequestMessageHeader(HttpMethod httpType,  string url)
+        public HttpRequestMessage SetRequestMessageHeader(HttpMethod httpType, string url)
         {
             HttpRequestMessage request = new HttpRequestMessage(httpType, url);
             request.Headers.Add("X-RapidAPI-Key", _apiKey);

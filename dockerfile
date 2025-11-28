@@ -35,7 +35,7 @@ EXPOSE 5000
 
 # Set environment variables
 ENV ASPNETCORE_URLS=http://+:5000
-ENV ASPNETCORE_ENVIRONMENT=Production
+ENV ASPNETCORE_ENVIRONMENT=production
 
 # Run the application
 ENTRYPOINT ["dotnet", "backend.dll"]
