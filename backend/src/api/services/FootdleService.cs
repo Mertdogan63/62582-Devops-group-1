@@ -77,58 +77,102 @@ namespace backend.api.services
         /// <summary>
         /// Gets the daily player deterministically based on the current reset period
         /// Only selects from players in allowed competitions
+        /// Retries with different seeds if selected player doesn't have valid competition data
+        /// Fetches competition data from API if not available locally
         /// </summary>
         public async Task<PlayerModel?> GetDailyPlayerAsync()
         {
             // Use current period as seed for deterministic "random" selection
-            int seed = GetCurrentPeriod();
+            int baseSeed = GetCurrentPeriod();
+            int maxRetries = 100; // Prevent infinite loop
+            int retryOffset = 0;
 
-            // Get total count of eligible players (with all required data and in allowed competitions)
-            int totalPlayers = await _dbContext.Players
-                .Include(p => p.Competitions)
-                .Where(p =>
-                    !string.IsNullOrWhiteSpace(p.Nationality) &&
-                    !string.IsNullOrWhiteSpace(p.Position) &&
-                    !string.IsNullOrWhiteSpace(p.CurrentClub) &&
-                    p.Age > 0 &&
-                    !string.IsNullOrWhiteSpace(p.Height) &&
-                    // Player must be in an allowed competition
-                    (p.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions.Any(c => c.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
-                .CountAsync();
-
-            if (totalPlayers == 0)
+            while (retryOffset < maxRetries)
             {
-                _logger.LogWarning("No eligible players found for Footdle in allowed competitions");
-                return null;
+                int seed = baseSeed + retryOffset;
+
+                // Get total count of all players
+                // We'll fetch complete data from API for the selected player
+                int totalPlayers = await _dbContext.Players.CountAsync();
+
+                if (totalPlayers == 0)
+                {
+                    _logger.LogWarning("No players found in database - database is empty");
+                    return null;
+                }
+
+                // Calculate deterministic index based on seed
+                int selectedIndex = seed % totalPlayers;
+
+                // Get the player at that index from local database
+                PlayerModel? dailyPlayer = await _dbContext.Players
+                    .Include(p => p.Club)
+                    .Include(p => p.League)
+                    .Include(p => p.Transfers)
+                    .Include(p => p.Competitions)
+                    .AsSplitQuery()
+                    .OrderBy(p => p.Id) // Consistent ordering
+                    .Skip(selectedIndex)
+                    .Take(1)
+                    .FirstOrDefaultAsync();
+
+                if (dailyPlayer == null)
+                {
+                    _logger.LogWarning("Failed to retrieve player at index {Index}", selectedIndex);
+                    return null;
+                }
+
+                // Fetch complete player data if not already cached
+                int playerId = dailyPlayer.Id;
+                try
+                {
+                    // Always fetch complete player data to ensure we have all required fields
+                    dailyPlayer = await _playerService.GetPlayerStatistics(playerId);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to fetch player statistics for player {PlayerId}, trying next player", playerId);
+                    retryOffset++;
+                    continue;
+                }
+
+                // Validate player has all required fields
+                bool hasAllRequiredFields =
+                    !string.IsNullOrWhiteSpace(dailyPlayer.Nationality) &&
+                    !string.IsNullOrWhiteSpace(dailyPlayer.Position) &&
+                    !string.IsNullOrWhiteSpace(dailyPlayer.CurrentClub) &&
+                    dailyPlayer.Age > 0 &&
+                    !string.IsNullOrWhiteSpace(dailyPlayer.Height);
+
+                if (!hasAllRequiredFields)
+                {
+                    _logger.LogDebug("Player {PlayerName} (ID: {PlayerId}) missing required fields, trying next player",
+                        dailyPlayer.Name, playerId);
+                    retryOffset++;
+                    continue;
+                }
+
+                // Check if the player is in allowed competitions
+                bool isInAllowedCompetition = FootballPlayerService.IsPlayerInAllowedCompetition(dailyPlayer);
+
+                if (isInAllowedCompetition)
+                {
+                    if (retryOffset > 0)
+                    {
+                        _logger.LogInformation("Found valid daily player {PlayerName} (ID: {PlayerId}) after {Retries} retries",
+                            dailyPlayer.Name, dailyPlayer.Id, retryOffset);
+                    }
+                    return dailyPlayer;
+                }
+
+                // Player doesn't play in allowed competitions, try next seed
+                _logger.LogDebug("Player {PlayerName} (ID: {PlayerId}) not in allowed competitions, retrying (attempt {Attempt}/{MaxRetries})",
+                    dailyPlayer.Name, dailyPlayer.Id, retryOffset + 1, maxRetries);
+                retryOffset++;
             }
 
-            // Calculate deterministic index based on seed
-            int selectedIndex = seed % totalPlayers;
-
-            // Get the player at that index
-            // Use AsSplitQuery to avoid performance issues with multiple collection includes
-            PlayerModel? dailyPlayer = await _dbContext.Players
-                .Include(p => p.Club)
-                .Include(p => p.League)
-                .Include(p => p.Transfers)
-                .Include(p => p.Competitions)
-                .AsSplitQuery()
-                .Where(p =>
-                    !string.IsNullOrWhiteSpace(p.Nationality) &&
-                    !string.IsNullOrWhiteSpace(p.Position) &&
-                    !string.IsNullOrWhiteSpace(p.CurrentClub) &&
-                    p.Age > 0 &&
-                    !string.IsNullOrWhiteSpace(p.Height) &&
-                    // Player must be in an allowed competition
-                    (p.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions.Any(c => c.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
-                .OrderBy(p => p.Id) // Consistent ordering
-                .Skip(selectedIndex)
-                .Take(1)
-                .FirstOrDefaultAsync();
-
-            return dailyPlayer;
+            _logger.LogError("Failed to find a valid daily player after {MaxRetries} retries", maxRetries);
+            return null;
         }
 
         /// <summary>
