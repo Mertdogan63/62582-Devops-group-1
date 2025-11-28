@@ -79,11 +79,55 @@ namespace backend.api.services
         /// Only selects from players in allowed competitions
         /// Retries with different seeds if selected player doesn't have valid competition data
         /// Fetches competition data from API if not available locally
+        /// Stores the selection in database to avoid re-selecting the same player multiple times per period
         /// </summary>
         public async Task<PlayerModel?> GetDailyPlayerAsync()
         {
-            // Use current period as seed for deterministic "random" selection
-            int baseSeed = GetCurrentPeriod();
+            int currentPeriod = GetCurrentPeriod();
+
+            // Check if we already have a selection for this period in the database
+            DailyPlayerSelection? existingSelection = await _dbContext.DailyPlayerSelections
+                .FirstOrDefaultAsync(d => d.Period == currentPeriod);
+
+            if (existingSelection != null)
+            {
+                // Return the cached player from database
+                PlayerModel? cachedPlayer = await _playerService.GetPlayerStatistics(existingSelection.PlayerId);
+                return cachedPlayer;
+            }
+
+            // Not in database, need to select the daily player
+            _logger.LogInformation("Selecting daily player for period {Period}", currentPeriod);
+
+            // Perform player selection
+            PlayerModel? selectedPlayer = await SelectDailyPlayerForPeriodAsync(currentPeriod);
+
+            if (selectedPlayer != null)
+            {
+                // Save the selection to database
+                DailyPlayerSelection newSelection = new DailyPlayerSelection
+                {
+                    Period = currentPeriod,
+                    PlayerId = selectedPlayer.Id,
+                    CreatedAt = DateTime.UtcNow,
+                    ExpiresAt = GetNextResetTime()
+                };
+
+                _dbContext.DailyPlayerSelections.Add(newSelection);
+                await _dbContext.SaveChangesAsync();
+
+                _logger.LogInformation("Saved daily player {PlayerName} (ID: {PlayerId}) for period {Period} to database",
+                    selectedPlayer.Name, selectedPlayer.Id, currentPeriod);
+            }
+
+            return selectedPlayer;
+        }
+
+        /// <summary>
+        /// Performs the actual selection of a daily player for a given period
+        /// </summary>
+        private async Task<PlayerModel?> SelectDailyPlayerForPeriodAsync(int baseSeed)
+        {
             int maxRetries = 100; // Prevent infinite loop
             int retryOffset = 0;
 
@@ -185,9 +229,6 @@ namespace backend.api.services
             {
                 throw new InvalidOperationException("No daily player available for Footdle");
             }
-
-            // Ensure correct player has complete data
-            correctPlayer = await _playerService.GetPlayerStatistics(correctPlayer.Id);
 
             _logger.LogInformation($"Correct player is: {correctPlayer.Name} ({correctPlayer.Id})");
 

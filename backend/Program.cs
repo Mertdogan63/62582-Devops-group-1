@@ -175,8 +175,8 @@ if (!disablePopulationOnStartup)
             try
             {
                 Console.WriteLine($"🔌 Attempting to connect to database (retries left: {retries})...");
-                await scopedDbContext.Database.EnsureCreatedAsync();
-                Console.WriteLine("✅ Database connection successful!");
+                await scopedDbContext.Database.MigrateAsync();
+                Console.WriteLine("✅ Database connection successful and migrations applied!");
                 break;
             }
             catch (Exception ex)
@@ -265,13 +265,13 @@ static async Task EnsureDatabaseCreatedAsync(WebApplication app)
     {
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
         ApplicationDbContext scopedDbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        Console.WriteLine("🔌 Ensuring database schema exists...");
-        await scopedDbContext.Database.EnsureCreatedAsync();
-        Console.WriteLine("✅ Database schema verified.");
+        Console.WriteLine("🔌 Applying database migrations...");
+        await scopedDbContext.Database.MigrateAsync();
+        Console.WriteLine("✅ Database migrations applied successfully.");
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"❌ Failed to verify database schema: {ex.Message}");
+        Console.WriteLine($"❌ Failed to apply database migrations: {ex.Message}");
         throw;
     }
 }

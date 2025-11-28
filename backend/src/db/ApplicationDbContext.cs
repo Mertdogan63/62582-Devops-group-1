@@ -3,6 +3,7 @@ using backend.db.Models.Player;
 using backend.db.Models.Club;
 using backend.db.Models.League;
 using backend.db.Models.Transfer;
+using backend.db.Models.Footdle;
 
 namespace backend.db
 {
@@ -24,6 +25,7 @@ namespace backend.db
         public DbSet<PlayerNewsModel> PlayerNews { get; set; }
         public DbSet<MarketValueHistoryModel> MarketValueHistory { get; set; }
         public DbSet<PlayerCompetitionParticipation> PlayerCompetitions { get; set; }
+        public DbSet<DailyPlayerSelection> DailyPlayerSelections { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -109,6 +111,12 @@ namespace backend.db
             {
                 entity.HasKey(c => c.Id);
                 entity.Property(c => c.Id).ValueGeneratedOnAdd();
+            });
+
+            // Configure DailyPlayerSelection
+            modelBuilder.Entity<DailyPlayerSelection>(entity =>
+            {
+                entity.HasKey(d => d.Period);
             });
         }
     }

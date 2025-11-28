@@ -40,6 +40,25 @@ namespace backend.Migrations
                     b.ToTable("Clubs");
                 });
 
+            modelBuilder.Entity("backend.db.Models.Footdle.DailyPlayerSelection", b =>
+                {
+                    b.Property<int>("Period")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Period");
+
+                    b.ToTable("DailyPlayerSelections");
+                });
+
             modelBuilder.Entity("backend.db.Models.League.LeagueModel", b =>
                 {
                     b.Property<int>("leagueID")
