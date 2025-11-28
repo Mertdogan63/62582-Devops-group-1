@@ -541,13 +541,22 @@ namespace backend.api.services.helper.FootballPlayer
                         await _dbContext.PlayerCompetitions.AddRangeAsync(player.Competitions);
                         await _dbContext.SaveChangesAsync();
 
-
-                        PlayerModel Player = await _dbContext.Players.Where(p => p.Id == player.Id).FirstAsync();
-
-                        if (Player != null)
+                        // Only update LeagueId if it's valid and exists in the Leagues table
+                        if (player.LeagueId.HasValue && player.LeagueId.Value > 0)
                         {
-                            Player.LeagueId = player.LeagueId;
-                            await _dbContext.SaveChangesAsync();
+                            bool leagueExists = await _dbContext.Leagues
+                                .AnyAsync(l => l.leagueID == player.LeagueId.Value);
+
+                            if (leagueExists)
+                            {
+                                PlayerModel Player = await _dbContext.Players.Where(p => p.Id == player.Id).FirstAsync();
+
+                                if (Player != null)
+                                {
+                                    Player.LeagueId = player.LeagueId;
+                                    await _dbContext.SaveChangesAsync();
+                                }
+                            }
                         }
 
                     }
@@ -591,7 +600,8 @@ namespace backend.api.services.helper.FootballPlayer
                 leagueNameToId = await _dbContext.Leagues
                     .AsNoTracking()
                     .Where(l => leagueNamesToResolve.Contains(l.leagueName))
-                    .ToDictionaryAsync(l => l.leagueName, l => l.leagueID);
+                    .GroupBy(l => l.leagueName)
+                    .ToDictionaryAsync(g => g.Key, g => g.First().leagueID);
             }
             catch (Exception ex)
             {
@@ -1067,7 +1077,7 @@ namespace backend.api.services.helper.FootballPlayer
                         continue;
                     }
 
-                    if (AllowedCompetitionIds.Contains(competition.LeagueId))
+                    if (competition.LeagueId.HasValue && AllowedCompetitionIds.Contains(competition.LeagueId.Value))
                     {
                         return true;
                     }

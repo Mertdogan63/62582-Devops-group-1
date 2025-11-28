@@ -94,7 +94,7 @@ namespace backend.api.services
                     !string.IsNullOrWhiteSpace(p.Height) &&
                     // Player must be in an allowed competition
                     (p.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions.Any(c => FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId))))
+                     p.Competitions.Any(c => c.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
                 .CountAsync();
 
             if (totalPlayers == 0)
@@ -122,7 +122,7 @@ namespace backend.api.services
                     !string.IsNullOrWhiteSpace(p.Height) &&
                     // Player must be in an allowed competition
                     (p.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(p.LeagueId.Value) ||
-                     p.Competitions.Any(c => FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId))))
+                     p.Competitions.Any(c => c.LeagueId.HasValue && FootballPlayerService.AllowedCompetitionIds.Contains(c.LeagueId.Value))))
                 .OrderBy(p => p.Id) // Consistent ordering
                 .Skip(selectedIndex)
                 .Take(1)
