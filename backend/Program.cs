@@ -186,17 +186,37 @@ if (!disablePopulationOnStartup)
                 // Check if migration history table exists
                 var historyRepository = scopedDbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
                 bool historyExists = await historyRepository.ExistsAsync();
+                Console.WriteLine($"📋 Migration history table exists: {historyExists}");
 
                 if (!historyExists)
                 {
+                    Console.WriteLine("📋 Checking if database has existing tables...");
                     // Migrations history doesn't exist, check if database has tables
-                    bool hasPlayers = await scopedDbContext.Players.AnyAsync();
+                    bool hasPlayers;
+                    try
+                    {
+                        hasPlayers = await scopedDbContext.Players.AnyAsync();
+                        Console.WriteLine($"📋 Database has Players table with data: {hasPlayers}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"⚠️  Could not check Players table: {ex.Message}");
+                        hasPlayers = false;
+                    }
 
                     if (hasPlayers)
                     {
                         Console.WriteLine("⚠️  Existing database detected without migration history. Initializing migration tracking...");
                         await InitializeMigrationHistoryAsync(scopedDbContext);
                         Console.WriteLine("✅ Migration history initialized.");
+
+                        // Verify it was created
+                        historyExists = await historyRepository.ExistsAsync();
+                        Console.WriteLine($"📋 Migration history table exists after initialization: {historyExists}");
+                    }
+                    else
+                    {
+                        Console.WriteLine("📋 Database appears to be empty, will create schema from migrations.");
                     }
                 }
 
@@ -327,37 +347,52 @@ static async Task EnsureDatabaseCreatedAsync(WebApplication app)
 
 static async Task InitializeMigrationHistoryAsync(ApplicationDbContext dbContext)
 {
-    // Use EF Core's built-in migration history repository
-    var historyRepository = dbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
-
-    // Check if the history table exists
-    if (!await historyRepository.ExistsAsync())
+    try
     {
-        // Get the SQL script to create the history table
-        string createScript = historyRepository.GetCreateIfNotExistsScript();
-        if (!string.IsNullOrEmpty(createScript))
+        // Use EF Core's built-in migration history repository
+        var historyRepository = dbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
+
+        // Check if the history table exists
+        if (!await historyRepository.ExistsAsync())
         {
-            await dbContext.Database.ExecuteSqlRawAsync(createScript);
+            Console.WriteLine("📋 Creating migration history table...");
+            // Get the SQL script to create the history table
+            string createScript = historyRepository.GetCreateIfNotExistsScript();
+            if (!string.IsNullOrEmpty(createScript))
+            {
+                Console.WriteLine($"📋 Executing: {createScript.Substring(0, Math.Min(100, createScript.Length))}...");
+                await dbContext.Database.ExecuteSqlRawAsync(createScript);
+                Console.WriteLine("📋 Migration history table created.");
+            }
+        }
+
+        // Insert the old migration record using EF Core's history repository
+        var historyRow = new Microsoft.EntityFrameworkCore.Migrations.HistoryRow(
+            "20251122180505_AddPlayerCompetitions",
+            "8.0.0"
+        );
+
+        Console.WriteLine($"📋 Inserting migration record for: {historyRow.MigrationId}");
+        string insertScript = historyRepository.GetInsertScript(historyRow);
+        if (!string.IsNullOrEmpty(insertScript))
+        {
+            try
+            {
+                Console.WriteLine($"📋 Executing: {insertScript.Substring(0, Math.Min(100, insertScript.Length))}...");
+                await dbContext.Database.ExecuteSqlRawAsync(insertScript);
+                Console.WriteLine("📋 Migration record inserted successfully.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"⚠️  Could not insert migration record (might already exist): {ex.Message}");
+            }
         }
     }
-
-    // Insert the old migration record using EF Core's history repository
-    var historyRow = new Microsoft.EntityFrameworkCore.Migrations.HistoryRow(
-        "20251122180505_AddPlayerCompetitions",
-        "8.0.0"
-    );
-
-    string insertScript = historyRepository.GetInsertScript(historyRow);
-    if (!string.IsNullOrEmpty(insertScript))
+    catch (Exception ex)
     {
-        try
-        {
-            await dbContext.Database.ExecuteSqlRawAsync(insertScript);
-        }
-        catch
-        {
-            // Ignore if the migration record already exists
-        }
+        Console.WriteLine($"❌ Error in InitializeMigrationHistoryAsync: {ex.Message}");
+        Console.WriteLine($"❌ Stack trace: {ex.StackTrace}");
+        throw;
     }
 }
 
