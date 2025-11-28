@@ -91,19 +91,13 @@ namespace backend.api.services
             {
                 int seed = baseSeed + retryOffset;
 
-                // Get total count of eligible players (with all required data)
-                int totalPlayers = await _dbContext.Players
-                    .Where(p =>
-                        !string.IsNullOrWhiteSpace(p.Nationality) &&
-                        !string.IsNullOrWhiteSpace(p.Position) &&
-                        !string.IsNullOrWhiteSpace(p.CurrentClub) &&
-                        p.Age > 0 &&
-                        !string.IsNullOrWhiteSpace(p.Height))
-                    .CountAsync();
+                // Get total count of all players
+                // We'll fetch complete data from API for the selected player
+                int totalPlayers = await _dbContext.Players.CountAsync();
 
                 if (totalPlayers == 0)
                 {
-                    _logger.LogWarning("No eligible players found for Footdle - database may be empty or missing required data");
+                    _logger.LogWarning("No players found in database - database is empty");
                     return null;
                 }
 
@@ -117,12 +111,6 @@ namespace backend.api.services
                     .Include(p => p.Transfers)
                     .Include(p => p.Competitions)
                     .AsSplitQuery()
-                    .Where(p =>
-                        !string.IsNullOrWhiteSpace(p.Nationality) &&
-                        !string.IsNullOrWhiteSpace(p.Position) &&
-                        !string.IsNullOrWhiteSpace(p.CurrentClub) &&
-                        p.Age > 0 &&
-                        !string.IsNullOrWhiteSpace(p.Height))
                     .OrderBy(p => p.Id) // Consistent ordering
                     .Skip(selectedIndex)
                     .Take(1)
@@ -134,45 +122,37 @@ namespace backend.api.services
                     return null;
                 }
 
-                // Check if we have competition data locally
-                bool hasCompetitionData = dailyPlayer.Competitions != null && dailyPlayer.Competitions.Count > 0;
-
-                if (!hasCompetitionData)
+                // Fetch complete player data if not already cached
+                int playerId = dailyPlayer.Id;
+                try
                 {
-                    int playerId = dailyPlayer.Id;
-                    _logger.LogInformation("Fetching competition data for player {PlayerName} (ID: {PlayerId})",
-                        dailyPlayer.Name, playerId);
-
-                    try
-                    {
-                        // Fetch competition data from external API using existing service method
-                        await _playerService.GetPlayerStatistics(playerId);
-
-                        // Reload player from database to get the newly populated competition data
-                        dailyPlayer = await _dbContext.Players
-                            .Include(p => p.Club)
-                            .Include(p => p.League)
-                            .Include(p => p.Transfers)
-                            .Include(p => p.Competitions)
-                            .AsSplitQuery()
-                            .FirstOrDefaultAsync(p => p.Id == playerId);
-
-                        if (dailyPlayer == null)
-                        {
-                            _logger.LogWarning("Failed to reload player after fetching competition data");
-                            retryOffset++;
-                            continue;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Failed to fetch competition data for player {PlayerId}, trying next player", playerId);
-                        retryOffset++;
-                        continue;
-                    }
+                    // Always fetch complete player data to ensure we have all required fields
+                    dailyPlayer = await _playerService.GetPlayerStatistics(playerId);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to fetch player statistics for player {PlayerId}, trying next player", playerId);
+                    retryOffset++;
+                    continue;
                 }
 
-                // Now check if the player is in allowed competitions using existing logic
+                // Validate player has all required fields
+                bool hasAllRequiredFields =
+                    !string.IsNullOrWhiteSpace(dailyPlayer.Nationality) &&
+                    !string.IsNullOrWhiteSpace(dailyPlayer.Position) &&
+                    !string.IsNullOrWhiteSpace(dailyPlayer.CurrentClub) &&
+                    dailyPlayer.Age > 0 &&
+                    !string.IsNullOrWhiteSpace(dailyPlayer.Height);
+
+                if (!hasAllRequiredFields)
+                {
+                    _logger.LogDebug("Player {PlayerName} (ID: {PlayerId}) missing required fields, trying next player",
+                        dailyPlayer.Name, playerId);
+                    retryOffset++;
+                    continue;
+                }
+
+                // Check if the player is in allowed competitions
                 bool isInAllowedCompetition = FootballPlayerService.IsPlayerInAllowedCompetition(dailyPlayer);
 
                 if (isInAllowedCompetition)
