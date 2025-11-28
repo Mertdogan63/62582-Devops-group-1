@@ -183,13 +183,11 @@ if (!disablePopulationOnStartup)
                     throw new Exception("Cannot connect to database");
                 }
 
-                // Try to get applied migrations - this will fail if migrations history table doesn't exist
-                IEnumerable<string> appliedMigrations;
-                try
-                {
-                    appliedMigrations = await scopedDbContext.Database.GetAppliedMigrationsAsync();
-                }
-                catch
+                // Check if migration history table exists
+                var historyRepository = scopedDbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
+                bool historyExists = await historyRepository.ExistsAsync();
+
+                if (!historyExists)
                 {
                     // Migrations history doesn't exist, check if database has tables
                     bool hasPlayers = await scopedDbContext.Players.AnyAsync();
@@ -200,8 +198,6 @@ if (!disablePopulationOnStartup)
                         await InitializeMigrationHistoryAsync(scopedDbContext);
                         Console.WriteLine("✅ Migration history initialized.");
                     }
-
-                    appliedMigrations = Enumerable.Empty<string>();
                 }
 
                 await scopedDbContext.Database.MigrateAsync();
@@ -302,12 +298,11 @@ static async Task EnsureDatabaseCreatedAsync(WebApplication app)
             throw new Exception("Cannot connect to database");
         }
 
-        // Try to get applied migrations - this will fail if migrations history table doesn't exist
-        try
-        {
-            await scopedDbContext.Database.GetAppliedMigrationsAsync();
-        }
-        catch
+        // Check if migration history table exists
+        var historyRepository = scopedDbContext.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
+        bool historyExists = await historyRepository.ExistsAsync();
+
+        if (!historyExists)
         {
             // Migrations history doesn't exist, check if database has tables
             bool hasPlayers = await scopedDbContext.Players.AnyAsync();
